@@ -36,5 +36,13 @@ export const ACCEPTED_METHODS: readonly AcceptedMethod[] = [
   { label: 'USSD', dot: 'bg-gray-400' },
 ];
 
+/**
+ * The two a prompt can be pushed to directly, without the sheet — shown beside
+ * the number field so a donor knows both networks work there.
+ */
+export const MOMO_METHODS: readonly AcceptedMethod[] = ACCEPTED_METHODS.filter(
+  (m) => m.label === 'MTN MoMo' || m.label === 'Airtel Money',
+);
+
 /** Just the names, for surfaces that render plain chips. */
 export const ACCEPTED_METHOD_LABELS: readonly string[] = ACCEPTED_METHODS.map((m) => m.label);

@@ -1,19 +1,18 @@
 'use client';
 
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslations } from 'next-intl';
 import {
   X, Trash2, Lock, Repeat, ShoppingBag, ArrowRight, Sparkles,
   Smartphone, Loader2, AlertCircle, RefreshCw, CheckCircle2,
   CreditCard, Landmark, Wallet, ShieldCheck,
 } from 'lucide-react';
-import { PhoneInput, toE164 } from '@/components/ui/PhoneInput';
+import { PhoneInput, toE164, toLocalPhone } from '@/components/ui/PhoneInput';
 import { MIN_GIFT } from '@/contexts/DonationCartContext';
 import { cn } from '@/lib/utils';
 import { paymentSettingsApi } from '@/lib/paymentSettingsApi';
 import { IremboPayWidget } from '@/components/payments/IremboPayWidget';
-import { ACCEPTED_METHODS } from '@/components/payments/acceptedMethods';
+import { ACCEPTED_METHODS, MOMO_METHODS } from '@/components/payments/acceptedMethods';
 import { IremboInvoiceHandle, IremboPaymentPhase } from '@/hooks/useIremboPayment';
 import { money, type CartItem } from './donateData';
 import { donationsApi } from '@/lib/donationsApi';
@@ -37,138 +36,13 @@ const METHOD_LABELS: Record<string, string> = {
   paypal: 'PayPal',
 };
 
-// ── Animated success popup (portal) ──────────────────────────────────────────
-
-function ConfirmedPopup({
-  total,
-  currency,
-  donorName,
-  onContinue,
-}: {
-  total: number;
-  currency: string;
-  donorName?: string;
-  onContinue: () => void;
-}) {
-  const [mounted, setMounted] = useState(false);
-  const [countdown, setCountdown] = useState(20);
-
-  useEffect(() => {
-    setMounted(true);
-    const timer = setInterval(() => {
-      setCountdown((c) => {
-        if (c <= 1) { clearInterval(timer); onContinue(); return 0; }
-        return c - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [onContinue]);
-
-  const sparkles = Array.from({ length: 8 }, (_, i) => i);
-  const circumference = 2 * Math.PI * 28;
-  const progress = (countdown / 20) * circumference;
-
-  if (!mounted) return null;
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-sm"
-      style={{ animation: 'fadeIn 0.3s ease' }}
-    >
-      <style>{`
-        @keyframes fadeIn { from { opacity:0 } to { opacity:1 } }
-        @keyframes scaleIn { from { transform:scale(0.6); opacity:0 } to { transform:scale(1); opacity:1 } }
-        @keyframes checkDraw { to { stroke-dashoffset: 0 } }
-        @keyframes sparkle { 0%,100% { opacity:0; transform:scale(0) translate(0,0) } 20%,80% { opacity:1; transform:scale(1) } }
-        @keyframes ripple { 0% { transform:scale(0.8); opacity:0.6 } 100% { transform:scale(2.4); opacity:0 } }
-        .pop-card { animation: scaleIn 0.4s cubic-bezier(0.34,1.56,0.64,1) both }
-        .check-path { stroke-dasharray:50; stroke-dashoffset:50; animation: checkDraw 0.5s 0.3s ease forwards }
-        .sparkle-dot { animation: sparkle 1.2s ease infinite }
-        .ripple-ring { animation: ripple 1.8s ease-out infinite }
-      `}</style>
-
-      <div className="pop-card relative mx-4 w-full max-w-sm rounded-lg bg-white p-8 text-center shadow-2xl">
-        {/* Ripple rings */}
-        <div className="pointer-events-none absolute left-1/2 top-[4.5rem] -translate-x-1/2 -translate-y-1/2">
-          {[0, 0.6, 1.2].map((delay, i) => (
-            <div
-              key={i}
-              className="ripple-ring absolute h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-rmc-green/30"
-              style={{ animationDelay: `${delay}s` }}
-            />
-          ))}
-        </div>
-
-        {/* Animated checkmark */}
-        <div className="relative mx-auto mb-6 flex h-20 w-20 items-center justify-center">
-          {/* Sparkle dots */}
-          {sparkles.map((i) => {
-            const angle = (i / 8) * 360;
-            const rad = (angle * Math.PI) / 180;
-            const r = 52;
-            const x = 40 + r * Math.cos(rad);
-            const y = 40 + r * Math.sin(rad);
-            return (
-              <div
-                key={i}
-                className="sparkle-dot absolute h-2 w-2 rounded-full bg-rmc-gold"
-                style={{
-                  left: `${x}px`,
-                  top: `${y}px`,
-                  transform: 'translate(-50%, -50%)',
-                  animationDelay: `${i * 0.15}s`,
-                }}
-              />
-            );
-          })}
-
-          {/* Countdown ring + check */}
-          <svg className="absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 64 64">
-            <circle cx="32" cy="32" r="28" fill="none" stroke="#E8F5EE" strokeWidth="4" />
-            <circle
-              cx="32" cy="32" r="28"
-              fill="none" stroke="#1B5E38" strokeWidth="4"
-              strokeDasharray={circumference}
-              strokeDashoffset={circumference - progress}
-              strokeLinecap="round"
-              style={{ transition: 'stroke-dashoffset 0.8s linear' }}
-            />
-          </svg>
-          <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-rmc-green-light">
-            <svg className="h-8 w-8" viewBox="0 0 24 24" fill="none">
-              <path
-                className="check-path"
-                d="M5 13l4 4L19 7"
-                stroke="#1B5E38"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </div>
-        </div>
-
-        <p className="mb-1 font-arabic text-2xl text-rmc-green-dark" dir="rtl">جَزَاكَ اللَّهُ خَيْرًا</p>
-        <h2 className="mb-2 text-xl font-bold text-gray-900">
-          {donorName ? `JazakAllah, ${donorName}!` : 'JazakAllah Khairan!'}
-        </h2>
-        <p className="mb-1 text-sm text-gray-500">Your donation of</p>
-        <p className="mb-5 text-3xl font-bold tabular-nums text-rmc-green">{money(currency, total)}</p>
-        <p className="mb-6 text-[13px] leading-relaxed text-gray-500">
-          Payment confirmed. May Allah accept your generous gift and multiply it for you.
-        </p>
-
-        <button
-          type="button"
-          onClick={onContinue}
-          className="w-full rounded-lg bg-rmc-green py-3 text-sm font-bold text-white shadow-md shadow-rmc-green/25 transition-all duration-300 hover:bg-rmc-green-dark"
-        >
-          Continue — {countdown}s
-        </button>
-      </div>
-    </div>,
-    document.body,
-  );
+/**
+ * A number a Mobile Money prompt can be sent to: a Rwandan MTN (078, 079) or
+ * Airtel (072, 073) line. Anything else would raise an invoice and then send
+ * nothing, leaving the donor waiting for a prompt that is not coming.
+ */
+function isMomoNumber(phone: string): boolean {
+  return /^\+2507[2389]\d{7}$/.test(toE164(phone.trim()));
 }
 
 // ── Waiting screen (inside drawer body) ──────────────────────────────────────
@@ -183,6 +57,8 @@ function WaitingScreen({
   checkCount,
   onCancel,
   onResend,
+  onPayAnotherWay,
+  payAnotherWayLabel,
   isResending,
   error,
 }: {
@@ -193,6 +69,9 @@ function WaitingScreen({
   checkCount: number;
   onCancel: () => void;
   onResend: () => void;
+  /** Omitted when the gateway has no hosted sheet to fall back on. */
+  onPayAnotherWay?: () => void;
+  payAnotherWayLabel?: string;
   isResending: boolean;
   error?: string;
 }) {
@@ -281,6 +160,20 @@ function WaitingScreen({
           )}
           Resend payment request
         </button>
+        {/* The prompt can fail to arrive for reasons this page never hears
+            about. The invoice behind it is still payable, so offer that
+            instead of leaving "wait" and "ask again" as the only choices. */}
+        {onPayAnotherWay && (
+          <button
+            type="button"
+            onClick={onPayAnotherWay}
+            disabled={isResending}
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-600 transition-colors hover:border-gray-300 hover:bg-gray-50 disabled:opacity-50"
+          >
+            <CreditCard className="h-4 w-4" />
+            {payAnotherWayLabel}
+          </button>
+        )}
         <button
           type="button"
           onClick={onCancel}
@@ -406,7 +299,12 @@ export function CartDrawer({
   const [submitting, setSubmitting] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [pendingIds, setPendingIds] = useState<string[]>([]);
-  const [showPopup, setShowPopup] = useState(false);
+  /**
+   * The backend has confirmed the payment. The donor goes straight to the
+   * thank-you page: a popup used to sit in between, repeating what that page
+   * says and holding them on a 20-second countdown.
+   */
+  const [confirmed, setConfirmed] = useState(false);
   const [confirmedTotal, setConfirmedTotal] = useState(0);
   /**
    * What the open payment is actually for, frozen when the invoice is created.
@@ -420,8 +318,16 @@ export function CartDrawer({
     total: number;
     transactionId: string;
     invoiceNumber: string | null;
+    /** How it is being paid right now — what the receipt will say. */
     channel: 'momo' | 'card';
+    /** How the invoice was raised. Only a 'momo' one carries a number to prompt. */
+    raisedAs: 'momo' | 'card';
+    /** The donations this one payment settles, for the status check. */
+    donationIds: string[];
     basketKey: string;
+    donorKey: string;
+    /** Opens this same invoice in the hosted sheet. Null when there is none. */
+    handle: IremboInvoiceHandle | null;
   } | null>(null);
 
   /** Identifies the basket an invoice was raised for: what, how much, how often. */
@@ -429,9 +335,15 @@ export function CartDrawer({
     () => JSON.stringify([currency, recurring, items.map((it) => [it.id, it.amount])]),
     [currency, recurring, items],
   );
+  /** Identifies whose gift the invoice was recorded as. */
+  const donorKey = useMemo(
+    () => JSON.stringify([anonymous, name.trim(), email.trim(), phone.trim()]),
+    [anonymous, name, email, phone],
+  );
   const [checkCount, setCheckCount] = useState(0);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [widgetSupported, setWidgetSupported] = useState(false);
+  const [pushSupported, setPushSupported] = useState(false);
   const [cardInvoice, setCardInvoice] = useState<IremboInvoiceHandle | null>(null);
   const [cardBusy, setCardBusy] = useState(false);
   /** The payer has paid and the backend has not answered yet, or has just said yes. */
@@ -449,12 +361,33 @@ export function CartDrawer({
     let alive = true;
     paymentSettingsApi
       .getPublicPaymentConfig()
-      .then((c) => alive && setWidgetSupported(c.supportsWidget))
-      .catch(() => alive && setWidgetSupported(false));
+      .then((c) => {
+        if (!alive) return;
+        setWidgetSupported(c.supportsWidget);
+        setPushSupported(c.supportsMomoPush);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setWidgetSupported(false);
+        setPushSupported(false);
+      });
     return () => {
       alive = false;
     };
   }, []);
+
+  /*
+   * Mobile Money comes first: the donor types their number once, here, and the
+   * prompt goes straight to their phone. Going through the hosted sheet for it
+   * meant picking a method and typing the same number a second time.
+   *
+   * A prompt can only settle an RWF invoice, so other currencies go to the
+   * sheet. With no sheet at all, the prompt is the only way to pay — which is
+   * what this drawer did before the sheet existed.
+   */
+  const momoOffered = !widgetSupported || (pushSupported && currency === 'RWF');
+  /** The number as a donor writes it, for messages: 0780000000. */
+  const displayPhone = phone.trim() ? `0${toLocalPhone(phone)}` : '';
 
   // Lock body scroll while drawer is open
   useEffect(() => {
@@ -499,7 +432,7 @@ export function CartDrawer({
           setPhase('failed');
           setError('Payment failed. Please check your MoMo balance and try again.');
         } else {
-          setShowPopup(true);
+          setConfirmed(true);
         }
       } else if (anyFailed) {
         stopPolling();
@@ -542,53 +475,144 @@ export function CartDrawer({
     [items, currency, recurring, anonymous, name, email, niyyah],
   );
 
+  /**
+   * Raises one invoice for the basket and asks the donor's network to prompt
+   * their phone. Shared by the first request and a resend, so the two cannot
+   * read the answer differently.
+   */
+  const requestPrompt = useCallback(async () => {
+    const e164Phone = toE164(phone.trim());
+    // One payment for the whole basket: a single MoMo prompt rather than one
+    // per item, and the only shape a card/bank widget can settle.
+    const cart = await donationsApi.donateCart(buildCartItems(e164Phone), 'momo');
+    const pending = cart.donations.filter((d) => d.status === 'pending').map((d) => d.id);
+    const rejected = cart.donations.some((d) => d.status === 'failed' || d.status === 'refunded');
+
+    setConfirmedTotal(total);
+    setCheckout({
+      items,
+      total,
+      transactionId: cart.transactionId,
+      invoiceNumber: cart.invoiceNumber ?? null,
+      channel: 'momo',
+      raisedAs: 'momo',
+      donationIds: pending,
+      basketKey,
+      donorKey,
+      handle: cart.invoiceNumber
+        ? {
+            transactionId: cart.transactionId,
+            invoiceNumber: cart.invoiceNumber,
+            publicKey: cart.publicKey ?? undefined,
+            widgetScriptUrl: cart.widgetScriptUrl ?? undefined,
+            paymentLinkUrl: cart.paymentLinkUrl ?? undefined,
+          }
+        : null,
+    });
+    setPendingIds(pending);
+    setCheckCount(0);
+
+    if (pending.length === 0) {
+      if (rejected) {
+        // The gateway refused the payment outright.
+        setPhase('failed');
+        setError(t('cart.error'));
+      } else {
+        // The gateway confirmed synchronously (or none is configured in dev).
+        setConfirmed(true);
+      }
+      return;
+    }
+
+    // The invoice exists but nothing went to the phone — a wrong number, a
+    // wallet that cannot cover the amount, a network that would not take it.
+    // "Approve on your phone" would be an instruction nobody can follow, so
+    // say what happened and leave both ways to pay in reach.
+    //
+    // Only an explicit `false`: a backend from before this flag does not say,
+    // and it did send the prompt.
+    if (cart.promptSent === false) {
+      setPhase('failed');
+      setError(t('cart.promptNotSent', { phone: displayPhone, amount: money(currency, total) }));
+      return;
+    }
+
+    setPhase('waiting');
+    startPolling(pending);
+  }, [
+    phone,
+    buildCartItems,
+    total,
+    items,
+    basketKey,
+    donorKey,
+    t,
+    displayPhone,
+    currency,
+    startPolling,
+  ]);
+
+  /**
+   * The unpaid invoice a prompt was already raised for, when it is for this
+   * same basket and this same donor — the one any retry has to go back to.
+   */
+  const openPrompt =
+    checkout &&
+    checkout.raisedAs === 'momo' &&
+    checkout.transactionId &&
+    checkout.donationIds.length > 0 &&
+    checkout.basketKey === basketKey &&
+    checkout.donorKey === donorKey
+      ? checkout
+      : null;
+
+  /**
+   * Asks for the prompt once more on the invoice that is already open.
+   *
+   * Every retry used to raise a new invoice. A donor who asked again because
+   * the first prompt was slow then had two prompts for one gift, and approving
+   * both charged them twice. One invoice can only be paid once.
+   *
+   * Resolves false when there is nothing to prompt again — no open invoice, a
+   * backend that cannot do it, or an invoice that has expired — and the caller
+   * raises a new one.
+   */
+  const promptAgain = useCallback(async (): Promise<boolean> => {
+    if (!openPrompt) return false;
+    const answer = await donationsApi.resendCartPrompt(openPrompt.transactionId);
+    if (!answer || answer.status === 'failed' || answer.status === 'refunded') return false;
+
+    setCheckout({ ...openPrompt, channel: 'momo' });
+    if (answer.status === 'pending' && !answer.promptSent) {
+      setPhase('failed');
+      setError(t('cart.promptNotSent', { phone: displayPhone, amount: money(currency, total) }));
+      return true;
+    }
+    // Sent — or the first prompt was approved meanwhile, which the status
+    // check about to run will confirm.
+    setCheckCount(0);
+    setPhase('waiting');
+    startPolling(openPrompt.donationIds);
+    return true;
+  }, [openPrompt, t, displayPhone, currency, total, startPolling]);
+
   const initiatePayment = useCallback(async () => {
     if (total <= 0 || submitting) return;
     if (!phone.trim()) { setError(t('cart.phoneRequired')); return; }
+    // Before any invoice is raised: one for a number that cannot be prompted
+    // is a pending donation that will never be paid.
+    if (!isMomoNumber(phone)) { setError(t('cart.phoneInvalid')); return; }
 
     setSubmitting(true);
     setError('');
     try {
-      const e164Phone = toE164(phone.trim());
-      // One payment for the whole basket: a single MoMo prompt rather than one
-      // per item, and the only shape a card/bank widget can settle.
-      const cart = await donationsApi.donateCart(buildCartItems(e164Phone), 'momo');
-      const donations = cart.donations;
-
-      const pending = donations.filter((d) => d.status === 'pending').map((d) => d.id);
-      const anyImmediateFailure = donations.some((d) => d.status === 'failed' || d.status === 'refunded');
-
-      setConfirmedTotal(total);
-      setCheckout({
-        items,
-        total,
-        transactionId: cart.transactionId,
-        invoiceNumber: cart.invoiceNumber ?? null,
-        channel: 'momo',
-        basketKey,
-      });
-      setPendingIds(pending);
-      setCheckCount(0);
-
-      if (pending.length === 0) {
-        if (anyImmediateFailure) {
-          // Gateway rejected the payment immediately — show error, do not show success popup.
-          setPhase('failed');
-          setError(t('cart.error'));
-        } else {
-          // The gateway confirmed synchronously (or none is configured in dev).
-          setShowPopup(true);
-        }
-      } else {
-        setPhase('waiting');
-        startPolling(pending);
-      }
+      if (!(await promptAgain())) await requestPrompt();
     } catch {
       setError(t('cart.error'));
     } finally {
       setSubmitting(false);
     }
-  }, [total, submitting, phone, t, startPolling, buildCartItems, items, basketKey]);
+  }, [total, submitting, phone, t, promptAgain, requestPrompt]);
 
   /**
    * Checks out the basket for card/bank.
@@ -610,16 +634,17 @@ export function CartDrawer({
         setError('Payment is unavailable right now. Please try again shortly.');
         return;
       }
-      setCardInvoice({
+      const handle: IremboInvoiceHandle = {
         transactionId: cart.transactionId,
         invoiceNumber: cart.invoiceNumber,
         publicKey: cart.publicKey ?? undefined,
         widgetScriptUrl: cart.widgetScriptUrl ?? undefined,
         paymentLinkUrl: cart.paymentLinkUrl ?? undefined,
-      });
+      };
+      setCardInvoice(handle);
       setPendingIds(cart.donations.map((d) => d.id));
-      // Without these the confirmation popup, the thank-you page and the
-      // receipt all read the initial 0 and announced a gift of "RWF 0".
+      // Without these the thank-you page and the receipt both read the
+      // initial 0 and announced a gift of "RWF 0".
       setConfirmedTotal(total);
       setCheckout({
         items,
@@ -627,14 +652,50 @@ export function CartDrawer({
         transactionId: cart.transactionId,
         invoiceNumber: cart.invoiceNumber,
         channel: 'card',
+        raisedAs: 'card',
+        donationIds: cart.donations.map((d) => d.id),
         basketKey,
+        donorKey,
+        handle,
       });
     } catch {
       setError(t('cart.error'));
     } finally {
       setCardBusy(false);
     }
-  }, [total, cardBusy, phone, buildCartItems, t, items, basketKey]);
+  }, [total, cardBusy, phone, buildCartItems, t, items, basketKey, donorKey]);
+
+  /**
+   * Opens the hosted sheet: Airtel, card, bank and the rest.
+   *
+   * When a Mobile Money request has already raised an invoice for this very
+   * basket and donor, that invoice is still unpaid and still payable, so the
+   * sheet opens on it. Raising a second one would leave the first behind as a
+   * pending donation nobody is going to pay.
+   */
+  const payAnotherWay = useCallback(() => {
+    if (
+      checkout?.handle &&
+      checkout.basketKey === basketKey &&
+      checkout.donorKey === donorKey
+    ) {
+      stopPolling();
+      setError('');
+      setPhase('form');
+      // Paid in the sheet, the method is the payer's choice there — not MoMo.
+      setCheckout({ ...checkout, channel: 'card' });
+      setCardInvoice(checkout.handle);
+      return;
+    }
+    void payByCard();
+  }, [checkout, basketKey, donorKey, payByCard]);
+
+  /** From the hosted sheet back to the Mobile Money form. */
+  const backToMomo = () => {
+    setCardInvoice(null);
+    setError('');
+    setPhase('form');
+  };
 
   const handleResend = async () => {
     if (isResending || submitting) return;
@@ -643,34 +704,11 @@ export function CartDrawer({
     setError('');
     stopPolling();
     try {
-      // Re-create a fresh payment request by calling donate() again.
-      // Old pending donation records stay in the DB but will never complete.
-      const e164Phone = toE164(phone.trim());
-      const cart = await donationsApi.donateCart(buildCartItems(e164Phone), 'momo');
-      const donations = cart.donations;
-      const pending = donations.filter((d) => d.status === 'pending').map((d) => d.id);
-      const anyImmediateFailure = donations.some((d) => d.status === 'failed' || d.status === 'refunded');
-      setConfirmedTotal(total);
-      setCheckout({
-        items,
-        total,
-        transactionId: cart.transactionId,
-        invoiceNumber: cart.invoiceNumber ?? null,
-        channel: 'momo',
-        basketKey,
-      });
-      setPendingIds(pending);
-      setCheckCount(0);
-      if (pending.length === 0) {
-        // Gateway rejected the resent request immediately — go back to form with error.
-        setPhase('failed');
-        setError(anyImmediateFailure ? 'Payment failed. Please check your MoMo number and try again.' : t('cart.error'));
-      } else {
-        setError('');
-        startPolling(pending);
-      }
+      if (!(await promptAgain())) await requestPrompt();
     } catch {
-      setError('Failed to resend payment request. Please try again.');
+      // Back to the form: the waiting screen would sit there polling nothing.
+      setPhase('failed');
+      setError(t('cart.error'));
     } finally {
       setIsResending(false);
     }
@@ -682,8 +720,9 @@ export function CartDrawer({
     setError('');
   };
 
-  const handlePopupContinue = useCallback(() => {
-    setShowPopup(false);
+  /** Hands the paid gift to the thank-you page and clears the drawer for the next one. */
+  const finishCheckout = useCallback(() => {
+    setConfirmed(false);
     stopPolling();
 
     const now = new Date();
@@ -693,7 +732,6 @@ export function CartDrawer({
       transactionId: '',
       invoiceNumber: null,
       channel: 'momo' as const,
-      basketKey,
     };
     const summary: DonationSummary = {
       // The payment's own id — the one the back office and IremboPay both hold.
@@ -746,7 +784,6 @@ export function CartDrawer({
     confirmedTotal,
     total,
     checkout,
-    basketKey,
     recurring,
     niyyahLabel,
     anonymous,
@@ -767,26 +804,50 @@ export function CartDrawer({
   // the donor's account, and dropping the invoice then would lose the
   // confirmation and show them a "Pay" button for a gift they already made.
   useEffect(() => {
-    if (!cardInvoice || !checkout || showPopup || settling) return;
+    if (!cardInvoice || !checkout || confirmed || settling) return;
     if (checkout.basketKey === basketKey) return;
     setCardInvoice(null);
     setCheckout(null);
     setPendingIds([]);
-  }, [basketKey, cardInvoice, checkout, showPopup, settling]);
+  }, [basketKey, cardInvoice, checkout, confirmed, settling]);
+
+  // Confirmation arrives from a poll or from the widget, neither of which can
+  // see this render's state. They raise the flag; the summary is built here,
+  // from what the drawer holds now.
+  useEffect(() => {
+    if (confirmed) finishCheckout();
+  }, [confirmed, finishCheckout]);
 
   const empty = items.length === 0;
 
+  /*
+    Anchors the payment column instead of leaving it trailing into empty space,
+    and does it with something a donor uses: a recap of what they are about to
+    be charged.
+  */
+  const recap = (
+    <div className="mt-auto rounded-xl border border-gray-100 bg-gray-50/70 p-4 text-[12.5px]">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-gray-500">
+          {items.length} {items.length === 1 ? 'gift' : 'gifts'}
+        </span>
+        <span className="font-bold tabular-nums text-gray-900">{money(currency, total)}</span>
+      </div>
+      {recurring && (
+        <div className="mt-1.5 flex items-center gap-1.5 text-[11.5px] text-rmc-green">
+          <Repeat className="h-3 w-3 shrink-0" />
+          Renews every month — pause any time
+        </div>
+      )}
+      <p className="mt-3 flex items-start gap-1.5 border-t border-gray-200/70 pt-2.5 text-[11px] leading-relaxed text-gray-400">
+        <ShieldCheck className="mt-px h-3 w-3 shrink-0" />
+        Secured by IremboPay — regulated by BNR, PCI-DSS compliant.
+      </p>
+    </div>
+  );
+
   return (
     <>
-      {showPopup && (
-        <ConfirmedPopup
-          total={confirmedTotal}
-          currency={currency}
-          donorName={anonymous ? undefined : name.trim() || undefined}
-          onContinue={handlePopupContinue}
-        />
-      )}
-
       <div className={`fixed inset-0 z-[70] ${open ? '' : 'pointer-events-none'}`} aria-hidden={!open}>
         {/* Overlay */}
         <div
@@ -849,12 +910,14 @@ export function CartDrawer({
               </div>
             ) : phase === 'waiting' ? (
               <WaitingScreen
-                phone={phone}
+                phone={displayPhone}
                 total={total}
                 currency={currency}
                 checkCount={checkCount}
                 onCancel={handleCancel}
                 onResend={handleResend}
+                onPayAnotherWay={widgetSupported ? payAnotherWay : undefined}
+                payAnotherWayLabel={t('cart.payOther')}
                 isResending={isResending}
                 error={error}
               />
@@ -868,7 +931,7 @@ export function CartDrawer({
                   Your payment of <span className="font-bold text-gray-900">{money(currency, confirmedTotal)}</span> is being processed.
                 </p>
                 <p className="mb-6 text-[12.5px] leading-relaxed text-gray-400">
-                  MTN MoMo can take a few minutes to confirm. If you approved the prompt on your phone, your donation will be recorded automatically — you&apos;ll receive an SMS.
+                  Mobile Money can take a few minutes to confirm. If you approved the prompt on your phone, your donation will be recorded automatically — you&apos;ll receive an SMS.
                 </p>
                 <div className="flex w-full flex-col gap-2.5">
                   <button
@@ -880,6 +943,19 @@ export function CartDrawer({
                     {isResending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
                     Try again with a new request
                   </button>
+                  {/* Opens the invoice the prompt was for, so a payment that
+                      is merely slow cannot be paid a second time. */}
+                  {widgetSupported && (
+                    <button
+                      type="button"
+                      onClick={payAnotherWay}
+                      disabled={isResending}
+                      className="flex w-full items-center justify-center gap-2 rounded-lg border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-600 transition-colors hover:border-gray-300 hover:bg-gray-50 disabled:opacity-50"
+                    >
+                      <CreditCard className="h-4 w-4" />
+                      {t('cart.payOther')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={onClose}
@@ -983,15 +1059,8 @@ export function CartDrawer({
 
                 {/* RIGHT: payment */}
                 <div className="flex flex-col px-5 py-4 space-y-4 md:min-h-full">
-                  {/*
-                    IremboPay's own sheet already offers MTN, Airtel, card, bank,
-                    cash and digital banking. Re-implementing a method picker in
-                    front of it meant our list could only ever be a worse, staler
-                    copy — with "Soon" badges for channels the gateway supports
-                    today. So we show what is accepted and hand the choice over.
-                  */}
-                  {widgetSupported ? (
-                    cardInvoice ? (
+                  {cardInvoice ? (
+                    <>
                       <IremboPayWidget
                         autoOpen
                         invoice={cardInvoice}
@@ -1000,83 +1069,95 @@ export function CartDrawer({
                         checkStatus={(txn) =>
                           paymentSettingsApi.getPaymentStatus(txn).then((r) => r.status)
                         }
-                        onConfirmed={() => setShowPopup(true)}
+                        onConfirmed={() => setConfirmed(true)}
                         onPhaseChange={trackWidgetPhase}
                       />
-                    ) : (
-                      <>
-                        <div>
-                          <p className="mb-2 text-[10.5px] font-bold uppercase tracking-[0.12em] text-gray-400">
-                            {t('cart.paymentMethod')}
-                          </p>
-                          <div className="rounded-xl border border-gray-200 bg-gradient-to-b from-white to-gray-50/60 p-4">
-                            {/* Labels, not controls — the gateway owns the choice, so
-                                these deliberately have no hover or pressed state. */}
-                            <ul className="flex flex-wrap gap-1.5">
-                              {ACCEPTED_METHODS.map(({ label, dot }) => (
-                                <li
-                                  key={label}
-                                  className="inline-flex items-center gap-1.5 rounded-md bg-white px-2 py-1 text-[11px] font-semibold text-gray-600 ring-1 ring-gray-200"
-                                >
-                                  <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dot)} aria-hidden="true" />
-                                  {label}
-                                </li>
-                              ))}
-                            </ul>
-                            <p className="mt-3 text-[12px] leading-relaxed text-gray-500">
-                              Choose how to pay on the next screen. Your whole basket is settled by
-                              a single secure payment.
-                            </p>
-                          </div>
-                        </div>
-
-                        <div>
-                          <p className="mb-2 text-[10.5px] font-bold uppercase tracking-[0.12em] text-gray-400">
-                            Mobile number <span className="normal-case tracking-normal font-medium text-gray-300">— optional</span>
-                          </p>
-                          <PhoneInput
-                            value={phone}
-                            onChange={(e) => setPhone(e.target.value)}
-                            hint="For your receipt. You can also enter it on the payment screen."
-                          />
-                        </div>
-
-                        {/*
-                          Anchors the column instead of leaving it trailing into
-                          empty space, and does it with something a donor uses:
-                          a recap of what they are about to be charged.
-                        */}
-                        <div className="mt-auto rounded-xl border border-gray-100 bg-gray-50/70 p-4 text-[12.5px]">
-                          <div className="flex items-baseline justify-between gap-3">
-                            <span className="text-gray-500">
-                              {items.length} {items.length === 1 ? 'gift' : 'gifts'}
-                            </span>
-                            <span className="font-bold tabular-nums text-gray-900">
-                              {money(currency, total)}
-                            </span>
-                          </div>
-                          {recurring && (
-                            <div className="mt-1.5 flex items-center gap-1.5 text-[11.5px] text-rmc-green">
-                              <Repeat className="h-3 w-3 shrink-0" />
-                              Renews every month — pause any time
-                            </div>
-                          )}
-                          <p className="mt-3 flex items-start gap-1.5 border-t border-gray-200/70 pt-2.5 text-[11px] leading-relaxed text-gray-400">
-                            <ShieldCheck className="mt-px h-3 w-3 shrink-0" />
-                            Secured by IremboPay — regulated by BNR, PCI-DSS compliant.
-                          </p>
-                        </div>
-                      </>
-                    )
+                      {/* The sheet is a detour, not a commitment. Not while a
+                          payment made in it is being confirmed, though. */}
+                      {momoOffered && !settling && (
+                        <button
+                          type="button"
+                          onClick={backToMomo}
+                          className="-mx-2 inline-flex items-center gap-2 self-start rounded-lg px-2 py-1.5 text-[12.5px] font-medium text-rmc-green transition-colors hover:bg-rmc-green-light/40"
+                        >
+                          <Smartphone className="h-3.5 w-3.5 shrink-0" />
+                          {t('cart.backToMomo')}
+                        </button>
+                      )}
+                    </>
+                  ) : momoOffered ? (
+                    <>
+                      <div>
+                        <p className="mb-2 text-[10.5px] font-bold uppercase tracking-[0.12em] text-gray-400">
+                          {t('cart.momoTitle')}
+                        </p>
+                        <PhoneInput
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          hint={t('cart.phoneHint')}
+                        />
+                        {/* Labels, not controls: the network is read from the number. */}
+                        <ul className="mt-2.5 flex flex-wrap gap-1.5">
+                          {MOMO_METHODS.map(({ label, dot }) => (
+                            <li
+                              key={label}
+                              className="inline-flex items-center gap-1.5 rounded-md bg-white px-2 py-1 text-[11px] font-semibold text-gray-600 ring-1 ring-gray-200"
+                            >
+                              <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dot)} aria-hidden="true" />
+                              {label}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      {widgetSupported && recap}
+                    </>
                   ) : (
-                    <div>
-                      <p className="mb-2 text-[10.5px] font-bold uppercase tracking-[0.12em] text-gray-400">Mobile number</p>
-                      <PhoneInput
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        hint={t('cart.phoneHint')}
-                      />
-                    </div>
+                    /*
+                      No prompt can settle this basket (it is not in RWF), so the
+                      whole choice is IremboPay's sheet. That sheet already offers
+                      every method it accepts; a picker of our own in front of it
+                      could only ever be a staler copy. So we show what is
+                      accepted and hand the choice over.
+                    */
+                    <>
+                      <div>
+                        <p className="mb-2 text-[10.5px] font-bold uppercase tracking-[0.12em] text-gray-400">
+                          {t('cart.paymentMethod')}
+                        </p>
+                        <div className="rounded-xl border border-gray-200 bg-gradient-to-b from-white to-gray-50/60 p-4">
+                          {/* Labels, not controls — the gateway owns the choice, so
+                              these deliberately have no hover or pressed state. */}
+                          <ul className="flex flex-wrap gap-1.5">
+                            {ACCEPTED_METHODS.map(({ label, dot }) => (
+                              <li
+                                key={label}
+                                className="inline-flex items-center gap-1.5 rounded-md bg-white px-2 py-1 text-[11px] font-semibold text-gray-600 ring-1 ring-gray-200"
+                              >
+                                <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dot)} aria-hidden="true" />
+                                {label}
+                              </li>
+                            ))}
+                          </ul>
+                          <p className="mt-3 text-[12px] leading-relaxed text-gray-500">
+                            Choose how to pay on the next screen. Your whole basket is settled by
+                            a single secure payment.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div>
+                        <p className="mb-2 text-[10.5px] font-bold uppercase tracking-[0.12em] text-gray-400">
+                          Mobile number <span className="normal-case tracking-normal font-medium text-gray-300">— optional</span>
+                        </p>
+                        <PhoneInput
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          hint="For your receipt. You can also enter it on the payment screen."
+                        />
+                      </div>
+
+                      {recap}
+                    </>
                   )}
 
                   {/* Error */}
@@ -1102,7 +1183,7 @@ export function CartDrawer({
               </div>
               <button
                 type="button"
-                onClick={widgetSupported ? () => void payByCard() : initiatePayment}
+                onClick={momoOffered ? initiatePayment : () => void payByCard()}
                 disabled={submitting || cardBusy || total <= 0}
                 className="group flex w-full items-center justify-center gap-2 rounded-xl bg-rmc-green px-6 py-3.5 text-sm font-bold text-white shadow-md shadow-rmc-green/25 transition-all duration-200 hover:bg-rmc-green-dark hover:shadow-lg hover:shadow-rmc-green/30 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
               >
@@ -1113,13 +1194,24 @@ export function CartDrawer({
                   </>
                 ) : (
                   <>
-                    {/* No channel in the label: the payer picks it in the sheet. */}
-                    Pay {money(currency, total)}
-                    {!widgetSupported && ' with MoMo'}
+                    {/* The sheet-only button names no channel: the payer picks it there. */}
+                    {t(momoOffered ? 'cart.payMomo' : 'cart.pay', { amount: money(currency, total) })}
                     <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5 rtl:rotate-180" />
                   </>
                 )}
               </button>
+              {/* Airtel, card, bank and the rest stay one press away. */}
+              {momoOffered && widgetSupported && (
+                <button
+                  type="button"
+                  onClick={payAnotherWay}
+                  disabled={submitting || cardBusy || total <= 0}
+                  className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-gray-200 px-6 py-3 text-sm font-semibold text-gray-600 transition-colors duration-200 hover:border-gray-300 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <CreditCard className="h-4 w-4" />
+                  {t('cart.payOther')}
+                </button>
+              )}
               <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[11px] text-gray-400">
                 <Lock className="h-3 w-3" />
                 {t('cart.secure')}

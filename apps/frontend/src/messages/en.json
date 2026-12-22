@@ -3405,7 +3405,14 @@
       "error": "We could not record your donation. Please try again.",
       "phonePlaceholder": "Mobile Money number",
       "phoneHint": "We'll send a payment request to this number to confirm.",
-      "phoneRequired": "Enter your Mobile Money number to continue."
+      "phoneRequired": "Enter your Mobile Money number to continue.",
+      "momoTitle": "Pay with Mobile Money",
+      "payMomo": "Pay {amount} with Mobile Money",
+      "pay": "Pay {amount}",
+      "payOther": "Pay by card, bank or another way",
+      "backToMomo": "Pay with Mobile Money instead",
+      "phoneInvalid": "Enter a valid MTN or Airtel number, for example 078 000 0000.",
+      "promptNotSent": "We could not send the payment request to {phone}. Check the number and that your Mobile Money balance covers {amount}, then try again."
     },
     "methods": {
       "momo": {

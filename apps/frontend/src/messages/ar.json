@@ -3405,7 +3405,14 @@
       "error": "تعذّر تسجيل تبرّعك. يُرجى المحاولة مرّة أخرى.",
       "phonePlaceholder": "رقم الدفع عبر الهاتف",
       "phoneHint": "سنرسل طلب دفع إلى هذا الرقم للتأكيد.",
-      "phoneRequired": "أدخل رقم الدفع عبر الهاتف للمتابعة."
+      "phoneRequired": "أدخل رقم الدفع عبر الهاتف للمتابعة.",
+      "momoTitle": "الدفع عبر Mobile Money",
+      "payMomo": "ادفع {amount} عبر Mobile Money",
+      "pay": "ادفع {amount}",
+      "payOther": "ادفع بالبطاقة أو البنك أو بطريقة أخرى",
+      "backToMomo": "ادفع عبر Mobile Money بدلًا من ذلك",
+      "phoneInvalid": "أدخل رقم MTN أو Airtel صحيحًا، مثل 078 000 0000.",
+      "promptNotSent": "تعذّر إرسال طلب الدفع إلى {phone}. تحقّق من الرقم ومن أنّ رصيدك في Mobile Money يغطّي {amount}، ثم حاول مرّة أخرى."
     },
     "methods": {
       "momo": {

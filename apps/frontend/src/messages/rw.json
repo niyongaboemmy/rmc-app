@@ -3405,7 +3405,14 @@
       "error": "Ntitwashoboye kwandika impano yawe. Nyamuneka ongera ugerageze.",
       "phonePlaceholder": "Nimero ya Mobile Money",
       "phoneHint": "Tuzakohereza ubusabe bwo kwishyura kuri iyi nimero kugira ngo wemeze.",
-      "phoneRequired": "Andika nimero yawe ya Mobile Money kugira ngo ukomeze."
+      "phoneRequired": "Andika nimero yawe ya Mobile Money kugira ngo ukomeze.",
+      "momoTitle": "Ishyura ukoresheje Mobile Money",
+      "payMomo": "Ishyura {amount} ukoresheje Mobile Money",
+      "pay": "Ishyura {amount}",
+      "payOther": "Ishyura ukoresheje ikarita, banki cyangwa ubundi buryo",
+      "backToMomo": "Ahubwo ishyura ukoresheje Mobile Money",
+      "phoneInvalid": "Andika nimero ya MTN cyangwa Airtel yuzuye, urugero 078 000 0000.",
+      "promptNotSent": "Ntitwashoboye kohereza ubusabe bwo kwishyura kuri {phone}. Reba niba nimero ari yo kandi niba amafaranga ufite kuri Mobile Money ahagije kuri {amount}, hanyuma wongere ugerageze."
     },
     "methods": {
       "momo": {

@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios';
 import { apiClient } from './api';
 import { downloadXlsx } from './downloadXlsx';
 
@@ -201,6 +202,12 @@ export interface DonationCartResult {
   paymentLinkUrl: string | null;
   publicKey: string | null;
   widgetScriptUrl: string | null;
+  /**
+   * Whether a Mobile Money prompt really went to the donor's phone. `false`
+   * means the invoice is unpaid and nothing is on its way, so the page must not
+   * ask them to approve it. Absent on a backend that predates the flag.
+   */
+  promptSent?: boolean;
   message: string;
 }
 
@@ -229,6 +236,31 @@ export const donationsApi = {
   ): Promise<DonationCartResult> => {
     const { data } = await apiClient.post('/donations/cart', { items, channel });
     return data.data ?? data;
+  },
+
+  /**
+   * Sends the Mobile Money prompt again for a basket that is still unpaid — on
+   * the same payment, so a donor who asks twice cannot be charged twice.
+   *
+   * `status` says where the payment stands now: the first prompt may have been
+   * approved in the meantime (`completed`), or its invoice may have expired
+   * (`failed`).
+   *
+   * Null when the backend has no such payment, or predates this route. There is
+   * nothing to prompt again then, and the caller starts a new payment instead.
+   */
+  resendCartPrompt: async (
+    transactionId: string,
+  ): Promise<{ status: DonationStatus; promptSent: boolean } | null> => {
+    try {
+      const { data } = await apiClient.post(
+        `/donations/cart/${encodeURIComponent(transactionId)}/prompt`,
+      );
+      return data.data ?? data;
+    } catch (err) {
+      if (isAxiosError(err) && err.response?.status === 404) return null;
+      throw err;
+    }
   },
 
   /** Re-check a pending (gateway-backed) donation and get its current status. */
