@@ -12,7 +12,7 @@ import { MIN_GIFT } from '@/contexts/DonationCartContext';
 import { cn } from '@/lib/utils';
 import { paymentSettingsApi } from '@/lib/paymentSettingsApi';
 import { IremboPayWidget } from '@/components/payments/IremboPayWidget';
-import { ACCEPTED_METHODS, MOMO_METHODS } from '@/components/payments/acceptedMethods';
+import { acceptedMethodsFor, MOMO_METHODS } from '@/components/payments/acceptedMethods';
 import { IremboInvoiceHandle, IremboPaymentPhase } from '@/hooks/useIremboPayment';
 import { money, type CartItem } from './donateData';
 import { donationsApi } from '@/lib/donationsApi';
@@ -598,6 +598,8 @@ export function CartDrawer({
 
   const initiatePayment = useCallback(async () => {
     if (total <= 0 || submitting) return;
+    // A direct MoMo push exists for RWF only; USD/EUR go through the card sheet.
+    if (currency !== 'RWF') { setError(t('cart.momoRwfOnly')); return; }
     if (!phone.trim()) { setError(t('cart.phoneRequired')); return; }
     // Before any invoice is raised: one for a number that cannot be prompted
     // is a pending donation that will never be paid.
@@ -612,7 +614,7 @@ export function CartDrawer({
     } finally {
       setSubmitting(false);
     }
-  }, [total, submitting, phone, t, promptAgain, requestPrompt]);
+  }, [total, submitting, currency, phone, t, promptAgain, requestPrompt]);
 
   /**
    * Checks out the basket for card/bank.
@@ -1128,7 +1130,7 @@ export function CartDrawer({
                           {/* Labels, not controls — the gateway owns the choice, so
                               these deliberately have no hover or pressed state. */}
                           <ul className="flex flex-wrap gap-1.5">
-                            {ACCEPTED_METHODS.map(({ label, dot }) => (
+                            {acceptedMethodsFor(currency).map(({ label, dot }) => (
                               <li
                                 key={label}
                                 className="inline-flex items-center gap-1.5 rounded-md bg-white px-2 py-1 text-[11px] font-semibold text-gray-600 ring-1 ring-gray-200"

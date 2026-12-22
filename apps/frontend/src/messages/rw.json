@@ -3166,6 +3166,10 @@
       "zakat": {
         "label": "Zakat",
         "desc": "Itegeko rya 2.5%"
+      },
+      "zakat-al-fitr": {
+        "label": "Zakat al-Fitr",
+        "desc": "Itangwa mbere y'isengesho rya Eid — RWF"
       }
     },
     "quickGive": {
@@ -3406,6 +3410,7 @@
       "phonePlaceholder": "Nimero ya Mobile Money",
       "phoneHint": "Tuzakohereza ubusabe bwo kwishyura kuri iyi nimero kugira ngo wemeze.",
       "phoneRequired": "Andika nimero yawe ya Mobile Money kugira ngo ukomeze.",
+      "momoRwfOnly": "Mobile Money ikoreshwa mu kwishyura mu mafaranga y'u Rwanda (RWF) gusa. Hindura ifaranga ujye kuri RWF, cyangwa wishyure ukoresheje ikarita.",
       "momoTitle": "Ishyura ukoresheje Mobile Money",
       "payMomo": "Ishyura {amount} ukoresheje Mobile Money",
       "pay": "Ishyura {amount}",

@@ -3166,6 +3166,10 @@
       "zakat": {
         "label": "Zakat",
         "desc": "Obligatory alms — 2.5%"
+      },
+      "zakat-al-fitr": {
+        "label": "Zakat al-Fitr",
+        "desc": "Due before the Eid prayer — RWF"
       }
     },
     "quickGive": {
@@ -3406,6 +3410,7 @@
       "phonePlaceholder": "Mobile Money number",
       "phoneHint": "We'll send a payment request to this number to confirm.",
       "phoneRequired": "Enter your Mobile Money number to continue.",
+      "momoRwfOnly": "Mobile Money is available for RWF payments only. Switch the currency to RWF, or pay by card.",
       "momoTitle": "Pay with Mobile Money",
       "payMomo": "Pay {amount} with Mobile Money",
       "pay": "Pay {amount}",
