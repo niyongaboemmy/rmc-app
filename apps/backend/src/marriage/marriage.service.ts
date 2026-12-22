@@ -39,6 +39,7 @@ import { PaymentSettingsService } from '../payment-settings/payment-settings.ser
 import { PaymentTypeKey } from '../payment-settings/entities/payment-type.entity';
 import { PaymentGatewayService } from '../payments/payment-gateway.service';
 import { PaymentStatusResult, gatewayReference } from '../payments/payment-gateway.port';
+import { applyDateRange } from '../common/utils/date-range';
 
 // Fallback constants — used if DB rates are not yet configured
 const MOSQUE_FEE_FALLBACK = 30000;
@@ -647,12 +648,7 @@ export class MarriageService {
     if (status) qb.andWhere('app.status = :status', { status });
     if (paymentStatus) qb.andWhere('app.paymentStatus = :paymentStatus', { paymentStatus });
     if (venueType) qb.andWhere('app.venueType = :venueType', { venueType });
-    if (dateFrom) qb.andWhere('app.createdAt >= :dateFrom', { dateFrom });
-    if (dateTo) {
-      const end = new Date(dateTo);
-      end.setDate(end.getDate() + 1); // inclusive end date
-      qb.andWhere('app.createdAt < :dateTo', { dateTo: end.toISOString() });
-    }
+    applyDateRange(qb, 'app.createdAt', { dateFrom, dateTo });
     if (search) {
       qb.andWhere(
         '(app.groomName ILIKE :q OR app.brideName ILIKE :q OR app.applicationNumber ILIKE :q)',
@@ -1061,19 +1057,24 @@ export class MarriageService {
     };
   }
 
-  async adminGetStats() {
-    const total = await this.applicationRepo.count();
-    const byStatus = await this.applicationRepo
-      .createQueryBuilder('app')
+  /**
+   * Totals for the service, optionally narrowed to applications created in a
+   * date range — the same slice the applications list shows for that range.
+   */
+  async adminGetStats(filters: { dateFrom?: string; dateTo?: string } = {}) {
+    const inRange = () =>
+      applyDateRange(this.applicationRepo.createQueryBuilder('app'), 'app.createdAt', filters);
+
+    const total = await inRange().getCount();
+    const byStatus = await inRange()
       .select('app.status', 'status')
       .addSelect('COUNT(*)', 'count')
       .groupBy('app.status')
       .getRawMany();
 
-    const revenue = await this.applicationRepo
-      .createQueryBuilder('app')
+    const revenue = await inRange()
       .select('SUM(app.amountPaid)', 'total')
-      .where('app.paymentStatus = :ps', { ps: PaymentStatus.PAID })
+      .andWhere('app.paymentStatus = :ps', { ps: PaymentStatus.PAID })
       .getRawOne();
 
     return { total, byStatus, revenue: Number(revenue?.total ?? 0) };

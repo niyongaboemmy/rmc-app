@@ -6,6 +6,7 @@ import { SmsConfig } from './entities/sms-config.entity';
 import { SmsMessage } from './entities/sms-message.entity';
 import { UpdateSmsConfigDto } from './dto/update-sms-config.dto';
 import { encryptCredential, decryptCredential } from './sms-crypto.util';
+import { applyDateRange, DateRangeFilter } from '../../common/utils/date-range';
 
 export interface ResolvedSmsConfig {
   username: string;
@@ -144,16 +145,18 @@ export class SmsConfigService implements OnModuleInit {
     this.cachedConfig = null;
   }
 
-  async getHistory(page: number, limit: number) {
+  async getHistory(page: number, limit: number, range: DateRangeFilter = {}) {
     const safePage = Math.max(1, page);
     const safeLimit = Math.min(100, Math.max(1, limit));
     const skip = (safePage - 1) * safeLimit;
 
-    const [items, total] = await this.historyRepo.findAndCount({
-      order: { createdAt: 'DESC' },
-      skip,
-      take: safeLimit,
-    });
+    const qb = this.historyRepo
+      .createQueryBuilder('sms')
+      .orderBy('sms.createdAt', 'DESC')
+      .skip(skip)
+      .take(safeLimit);
+    applyDateRange(qb, 'sms.createdAt', range);
+    const [items, total] = await qb.getManyAndCount();
 
     return {
       data: items,

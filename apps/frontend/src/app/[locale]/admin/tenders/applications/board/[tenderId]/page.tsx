@@ -20,9 +20,11 @@ import {
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Permission } from '@/lib/permissions';
 import { useAuth } from '@/hooks/useAuth';
+import { useDateRange } from '@/hooks/useDateRange';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
 import { TenderKanbanBoard } from '@/components/admin/tenders/TenderKanbanBoard';
 import { deadlineLabel, getLifecycle } from '@/components/admin/tenders/AdminTenderCard';
 import { cn } from '@/lib/utils';
@@ -81,6 +83,9 @@ function AdminTenderBoardContent() {
   const [view, setView] = useState<ViewMode>('board');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
+  // When the bid was submitted. One range for the board, the table, the bid
+  // count in the header and the export, so all four describe the same bids.
+  const { range, setRange, params } = useDateRange();
   const [total, setTotal] = useState(0);
   const [exporting, setExporting] = useState(false);
 
@@ -120,6 +125,7 @@ function AdminTenderBoardContent() {
         tenderId,
         search: search || undefined,
         status: status || undefined,
+        ...params,
         page,
         limit: PAGE_SIZE,
       });
@@ -133,7 +139,7 @@ function AdminTenderBoardContent() {
     } finally {
       setTableLoading(false);
     }
-  }, [tenderId, search, status, page]);
+  }, [tenderId, search, status, params, page]);
 
   useEffect(() => {
     if (view !== 'table') return;
@@ -143,7 +149,7 @@ function AdminTenderBoardContent() {
 
   useEffect(() => {
     setPage(1);
-  }, [search, status]);
+  }, [search, status, params]);
 
   const handleExport = async () => {
     setExporting(true);
@@ -152,11 +158,16 @@ function AdminTenderBoardContent() {
         tenderId,
         search: search || undefined,
         status: view === 'table' ? status || undefined : undefined,
+        ...params,
       });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `tender-${tenderId}-applications.csv`;
+      // The range goes in the filename, as on the reports page: a narrowed file
+      // should not pass for the whole tender once it is in a Downloads folder.
+      const { dateFrom, dateTo } = params;
+      const suffix = dateFrom || dateTo ? `-${dateFrom || 'start'}_${dateTo || 'today'}` : '';
+      link.download = `tender-${tenderId}-applications${suffix}.csv`;
       link.click();
       URL.revokeObjectURL(url);
     } finally {
@@ -235,6 +246,8 @@ function AdminTenderBoardContent() {
               </div>
             )}
 
+            <DateRangeFilter value={range} onChange={setRange} />
+
             <ViewToggle view={view} onChange={changeView} />
 
             {canSeeReports && (
@@ -259,6 +272,8 @@ function AdminTenderBoardContent() {
             locale={locale}
             tenderId={tenderId}
             search={search}
+            dateFrom={params.dateFrom}
+            dateTo={params.dateTo}
             canEvaluate={canEvaluate}
             onTotalChange={setTotal}
           />

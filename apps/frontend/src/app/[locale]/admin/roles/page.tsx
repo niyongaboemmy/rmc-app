@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback } from 'react';
 import { User, KeyRound, Users, Building2, Clock, FileText, Wallet, BarChart3, Settings, MessageSquare, Bell, HardDrive, Heart, GraduationCap, CreditCard, Mail } from 'lucide-react';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Permission } from '@/lib/permissions';
@@ -14,6 +14,9 @@ import { PageSpinner } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
 import { ConfirmModal, Modal, ModalHeader, ModalBody, ModalFooter, ModalTitle } from '@/components/ui/Modal';
 import { cn } from '@/lib/utils';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isInRange } from '@/lib/dateRange';
 
 interface Role {
   id: string;
@@ -347,6 +350,12 @@ function RolesPageContent() {
   const [modalRole, setModalRole]     = useState<Role | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<Role | null>(null);
   const [isDeleting, setIsDeleting]   = useState(false);
+  const { range, setRange } = useDateRange();
+
+  const visibleRoles = useMemo(
+    () => roles.filter((role) => isInRange(role.createdAt, range)),
+    [roles, range],
+  );
 
   const loadRoles = useCallback(async () => {
     setIsLoading(true);
@@ -381,12 +390,16 @@ function RolesPageContent() {
   return (
     <div className="space-y-6 animate-fade-up">
       {/* Page header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Roles</h1>
           <p className="text-gray-500 text-sm mt-0.5">Manage roles and their permissions</p>
         </div>
-        <Button onClick={() => setModalRole(null)}>+ New Role</Button>
+        {/* Reversed on a phone: the filter's menu opens leftwards, so it takes the row's end. */}
+        <div className="ms-auto flex flex-row-reverse items-center gap-2 sm:flex-row">
+          <DateRangeFilter value={range} onChange={setRange} align="end" label="Created" />
+          <Button onClick={() => setModalRole(null)}>+ New Role</Button>
+        </div>
       </div>
 
       {error && <Alert variant="error" message={error} className="mb-4" />}
@@ -406,7 +419,14 @@ function RolesPageContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
-              {roles.map((role) => (
+              {visibleRoles.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-4 py-10 text-center text-sm text-gray-400">
+                    No roles found.
+                  </td>
+                </tr>
+              )}
+              {visibleRoles.map((role) => (
                 <tr key={role.id} className="hover:bg-gray-50/50">
                   <td className="px-4 py-3 font-medium text-gray-900">{role.name}</td>
                   <td className="px-4 py-3 text-gray-500 font-mono text-xs">{role.slug}</td>

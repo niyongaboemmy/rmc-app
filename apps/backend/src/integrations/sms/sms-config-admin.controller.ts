@@ -60,9 +60,14 @@ export class SmsConfigAdminController {
 
   @Get('history')
   @Permissions(Permission.SMS_CONFIG_VIEW)
-  @ApiOperation({ summary: 'Paginated list of sent SMS messages' })
-  getHistory(@Query('page') page = '1', @Query('limit') limit = '20') {
-    return this.smsConfig.getHistory(Number(page), Number(limit));
+  @ApiOperation({ summary: 'Paginated list of sent SMS messages, optionally over a date range' })
+  getHistory(
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    return this.smsConfig.getHistory(Number(page), Number(limit), { dateFrom, dateTo });
   }
 
   @Post('test')

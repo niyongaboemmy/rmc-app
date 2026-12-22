@@ -87,7 +87,17 @@ export class DawahAdminController {
   @Get('discussions/entries')
   @Permissions(Permission.DISCUSSIONS_VERIFY)
   @ApiOperation({ summary: 'ALL entries in any status, for the admin listing.' })
-  entries(@Query() query: { search?: string; status?: string; page?: number; limit?: number }) {
+  entries(
+    @Query()
+    query: {
+      search?: string;
+      status?: string;
+      dateFrom?: string;
+      dateTo?: string;
+      page?: number;
+      limit?: number;
+    },
+  ) {
     return this.discussions.adminList(query);
   }
 

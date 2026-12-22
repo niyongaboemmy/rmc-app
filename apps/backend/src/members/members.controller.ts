@@ -50,6 +50,16 @@ export class MembersController {
     description:
       'Defaults to "registered". "unregistered" lists accounts that signed up but never submitted the registration form.',
   })
+  @ApiQuery({
+    name: 'dateFrom',
+    required: false,
+    description: 'Registered on or after, YYYY-MM-DD',
+  })
+  @ApiQuery({
+    name: 'dateTo',
+    required: false,
+    description: 'Registered on or before, YYYY-MM-DD',
+  })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   findAll(
@@ -62,6 +72,8 @@ export class MembersController {
     @Query('registrationState') registrationState?: 'registered' | 'unregistered' | 'all',
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
   ) {
     return this.members.findAll({
       search,
@@ -71,6 +83,8 @@ export class MembersController {
       approvalStatus,
       memberStatus,
       registrationState,
+      dateFrom,
+      dateTo,
       page: page ? parseInt(page) : 1,
       limit: limit ? parseInt(limit) : 50,
     });

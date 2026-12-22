@@ -14,6 +14,9 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/Modal';
 import { Pagination } from '@/components/ui/Pagination';
 import { EntryEditor } from '@/components/dawah/EntryEditor';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import type { DateRange } from '@/lib/dateRange';
 import {
   dawahApi, serverMessage,
   type AdminQuestion, type QuestionStatus,
@@ -71,6 +74,8 @@ function EntryLibrary() {
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // By the day an entry was created; the server does the cutting.
+  const { range, setRange, params } = useDateRange();
 
   /** null = closed; '' = composing a new entry; an id = editing that one. */
   const [editing, setEditing] = useState<string | null>(null);
@@ -82,6 +87,7 @@ function EntryLibrary() {
       const result = await dawahApi.admin.discussions.entries({
         status: status || undefined,
         search: search || undefined,
+        ...params,
         page,
         limit: PAGE_SIZE,
       });
@@ -93,7 +99,7 @@ function EntryLibrary() {
     } finally {
       setLoading(false);
     }
-  }, [status, search, page]);
+  }, [status, search, params, page]);
 
   useEffect(() => {
     load();
@@ -110,7 +116,14 @@ function EntryLibrary() {
   // exists, and the library comes back empty for no visible reason.
   useEffect(() => {
     setPage(1);
-  }, [status, search]);
+  }, [status, search, params]);
+
+  // Range and page change together, so a new range costs one request rather than
+  // one for the old page and then another for the first.
+  const changeRange = (next: DateRange) => {
+    setPage(1);
+    setRange(next);
+  };
 
   const act = async (entry: AdminQuestion, action: 'hide' | 'restore' | 'delete') => {
     setBusyId(entry.id);
@@ -170,6 +183,7 @@ function EntryLibrary() {
             </button>
           ))}
         </div>
+        <DateRangeFilter value={range} onChange={changeRange} align="end" className="ms-auto" />
       </div>
 
       {/* What the filters actually matched. The pager alone says how many PAGES

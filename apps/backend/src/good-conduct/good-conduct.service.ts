@@ -38,6 +38,7 @@ import { Mosque } from '../mosques/entities/mosque.entity';
 import { District } from '../locations/entities/district.entity';
 import { Sector } from '../locations/entities/sector.entity';
 import { toCsv } from '../common/csv.util';
+import { applyDateRange } from '../common/utils/date-range';
 
 // Fallback amount — used if no active PaymentTypeRate is configured yet
 const GOOD_CONDUCT_FEE_FALLBACK = 2000;
@@ -559,12 +560,7 @@ export class GoodConductService {
     if (status) qb.andWhere('req.status = :status', { status });
     if (paymentStatus) qb.andWhere('req.paymentStatus = :paymentStatus', { paymentStatus });
     if (mosqueId) qb.andWhere('req.mosqueId = :mosqueId', { mosqueId });
-    if (dateFrom) qb.andWhere('req.createdAt >= :dateFrom', { dateFrom });
-    if (dateTo) {
-      const end = new Date(dateTo);
-      end.setDate(end.getDate() + 1); // inclusive end date
-      qb.andWhere('req.createdAt < :dateTo', { dateTo: end.toISOString() });
-    }
+    applyDateRange(qb, 'req.createdAt', { dateFrom, dateTo });
     if (search) {
       qb.andWhere('(req.fullNames ILIKE :q OR req.phone ILIKE :q)', { q: `%${search}%` });
     }
@@ -841,12 +837,7 @@ export class GoodConductService {
 
   async adminGetReports(filters: { dateFrom?: string; dateTo?: string } = {}) {
     const qb = this.requestRepo.createQueryBuilder('req');
-    if (filters.dateFrom) qb.andWhere('req.createdAt >= :dateFrom', { dateFrom: filters.dateFrom });
-    if (filters.dateTo) {
-      const end = new Date(filters.dateTo);
-      end.setDate(end.getDate() + 1);
-      qb.andWhere('req.createdAt < :dateTo', { dateTo: end.toISOString() });
-    }
+    applyDateRange(qb, 'req.createdAt', filters);
 
     const total = await qb.getCount();
 

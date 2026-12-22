@@ -10,12 +10,16 @@ import { Mosque } from '../mosques/entities/mosque.entity';
 import { CreateFuneralRequestDto } from './dto/create-funeral-request.dto';
 import { UpdateFuneralStageDto } from './dto/update-funeral-stage.dto';
 import { toXlsxBuffer, formatDate, formatDateTime } from '../common/utils/xlsx';
+import { applyDateRange } from '../common/utils/date-range';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface ListFilters {
   stage?: string;
   search?: string;
+  /** Reported on or after / on or before this day, both included. */
+  dateFrom?: string;
+  dateTo?: string;
 }
 
 /** Keys of the exported rows, in column order. */
@@ -194,6 +198,7 @@ export class FuneralService {
       .orderBy('r.created_at', 'DESC');
 
     if (filters.stage) qb.andWhere('r.stage = :stage', { stage: filters.stage });
+    applyDateRange(qb, 'r.created_at', filters);
     if (filters.search) {
       qb.andWhere('LOWER(r.deceased_full_name) LIKE :q', {
         q: `%${filters.search.toLowerCase()}%`,

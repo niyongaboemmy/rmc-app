@@ -119,9 +119,13 @@ export const settingsApi = {
       .then((r) => r.data.data ?? r.data);
   },
 
-  getSmsHistory(page = 1, limit = 20): Promise<SmsHistoryPage> {
+  getSmsHistory(
+    page = 1,
+    limit = 20,
+    range?: { dateFrom?: string; dateTo?: string },
+  ): Promise<SmsHistoryPage> {
     return apiClient
-      .get(`/admin/system/sms-config/history?page=${page}&limit=${limit}`)
+      .get(`/admin/system/sms-config/history?page=${page}&limit=${limit}`, { params: range })
       .then((r) => r.data.data ?? r.data);
   },
 

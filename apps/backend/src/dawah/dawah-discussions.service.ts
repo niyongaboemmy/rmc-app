@@ -24,6 +24,7 @@ import type { QueryDiscussionsDto } from './dto/query-discussions.dto';
 import type { CreateQuestionDto } from './dto/create-question.dto';
 import type { AnswerQuestionDto, CreateEntryDto } from './dto/create-entry.dto';
 import type { RateQuestionDto } from './dto/rate-question.dto';
+import { applyDateRange } from '../common/utils/date-range';
 
 /**
  * The searchable text of an entry, as ONE expression used everywhere it is needed.
@@ -794,7 +795,14 @@ export class DawahDiscussionsService {
    * ALL entries for an admin, in any status — including the pending, rejected and hidden
    * rows the public list never returns. Soft-deleted rows stay hidden (default scope).
    */
-  async adminList(query: { search?: string; status?: string; page?: number; limit?: number }) {
+  async adminList(query: {
+    search?: string;
+    status?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Math.max(1, query.page ?? 1);
     const limit = Math.min(50, Math.max(1, query.limit ?? 20));
     const qb = this.questions
@@ -810,6 +818,7 @@ export class DawahDiscussionsService {
         q: query.search.trim(),
       });
     }
+    applyDateRange(qb, 'q.createdAt', query);
     const [items, total] = await qb
       .orderBy('q.createdAt', 'DESC')
       .skip((page - 1) * limit)

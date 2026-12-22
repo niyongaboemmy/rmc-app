@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams } from 'next/navigation';
 import { Briefcase, Plus, RefreshCw, Inbox, X, Users } from 'lucide-react';
@@ -14,7 +14,10 @@ import {
 import { cn } from '@/lib/utils';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { useAuth } from '@/contexts/AuthContext';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isInRange } from '@/lib/dateRange';
 import { Permission } from '@/lib/permissions';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
 import { ConfirmModal } from '@/components/ui/Modal';
 import {
   PublishingActions, PublishStateBadge, publishingConfirmCopy, serverMessage, type PublishAction,
@@ -55,6 +58,14 @@ function AdminPostingsContent() {
 
   useEffect(() => { fetchList(); }, [fetchList]);
 
+  // When the posting was created. Status goes to the API; the postings endpoint
+  // takes no dates, and the list comes back whole, so the range is applied here.
+  const { range, setRange } = useDateRange();
+  const visible = useMemo(
+    () => items.filter((p) => isInRange(p.createdAt, range)),
+    [items, range],
+  );
+
   /** Closes on success only, so a refusal is shown rather than hidden behind a dialog. */
   const runPending = async () => {
     if (!pending) return;
@@ -77,15 +88,16 @@ function AdminPostingsContent() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <div className="w-11 h-11 rounded-xl bg-rmc-green-light flex items-center justify-center shrink-0">
           <Briefcase className="w-5 h-5 text-rmc-green-dark" />
         </div>
         <div>
           <h1 className="text-xl font-bold text-gray-900">Job Postings</h1>
-          <p className="text-xs text-gray-400">{items.length} posting{items.length === 1 ? '' : 's'}</p>
+          <p className="text-xs text-gray-400">{visible.length} posting{visible.length === 1 ? '' : 's'}</p>
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <DateRangeFilter value={range} onChange={setRange} />
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
             className="px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-rmc-green">
             <option value="">All statuses</option>
@@ -107,11 +119,13 @@ function AdminPostingsContent() {
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center py-20"><RefreshCw className="w-6 h-6 text-rmc-green animate-spin" /></div>
-        ) : items.length === 0 ? (
+        ) : visible.length === 0 ? (
           <div className="text-center py-20">
             <Inbox className="w-10 h-10 text-gray-300 mx-auto mb-3" />
-            <p className="text-sm text-gray-500 mb-4">No job postings yet.</p>
-            {canManage && (
+            <p className="text-sm text-gray-500 mb-4">
+              {items.length === 0 ? 'No job postings yet.' : 'No job postings were created in this date range.'}
+            </p>
+            {canManage && items.length === 0 && (
               <button onClick={() => setEditing('new')} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rmc-green hover:bg-rmc-green-dark text-white text-sm font-semibold">
                 <Plus className="w-4 h-4" /> Create your first posting
               </button>
@@ -131,7 +145,7 @@ function AdminPostingsContent() {
                 </tr>
               </thead>
               <tbody>
-                {items.map((p) => (
+                {visible.map((p) => (
                   <tr key={p.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50/60 transition-colors">
                     <td className="px-5 py-3.5">
                       <p className="font-medium text-gray-900">{p.title}</p>

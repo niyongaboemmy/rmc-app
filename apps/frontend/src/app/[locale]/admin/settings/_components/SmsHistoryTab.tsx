@@ -7,6 +7,9 @@ import {
 } from 'lucide-react';
 import { settingsApi, SmsHistoryItem, SmsHistoryPage } from '@/lib/settingsApi';
 import { useToast } from '@/components/ui/Toast';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isAllTime, type DateRange } from '@/lib/dateRange';
 import { cn } from '@/lib/utils';
 
 const DLR_STATUS: Record<string, { label: string; color: string }> = {
@@ -29,24 +32,31 @@ export function SmsHistoryTab() {
   const [data, setData] = useState<SmsHistoryPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const { range, setRange, params } = useDateRange();
 
   const load = useCallback(async (p: number) => {
     setLoading(true);
     try {
-      const result = await settingsApi.getSmsHistory(p, PAGE_SIZE);
+      const result = await settingsApi.getSmsHistory(p, PAGE_SIZE, params);
       setData(result);
     } catch {
       toastRef.current.error('Failed to load SMS history.');
     } finally {
       setLoading(false);
     }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params]);
 
   useEffect(() => { load(page); }, [load, page]);
 
   const handlePageChange = (next: number) => {
     setExpandedId(null);
     setPage(next);
+  };
+
+  const handleRangeChange = (next: DateRange) => {
+    setExpandedId(null);
+    setRange(next);
+    setPage(1);
   };
 
   const toggleExpand = (id: string) => {
@@ -56,7 +66,7 @@ export function SmsHistoryTab() {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <History className="w-4 h-4 text-rmc-green" />
           <h2 className="text-sm font-semibold text-gray-900">SMS History</h2>
@@ -66,14 +76,18 @@ export function SmsHistoryTab() {
             </span>
           )}
         </div>
-        <button
-          onClick={() => load(page)}
-          disabled={loading}
-          className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors disabled:opacity-40"
-          title="Refresh"
-        >
-          <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
-        </button>
+        {/* Pushed to the end edge even when it wraps under the title, so the filter's menu (aligned to that edge) never overflows. */}
+        <div className="ms-auto flex items-center gap-2">
+          <DateRangeFilter value={range} onChange={handleRangeChange} align="end" />
+          <button
+            onClick={() => load(page)}
+            disabled={loading}
+            className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors disabled:opacity-40"
+            title="Refresh"
+          >
+            <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
+          </button>
+        </div>
       </div>
 
       {/* Table */}
@@ -83,7 +97,7 @@ export function SmsHistoryTab() {
             <div className="w-6 h-6 border-2 border-rmc-green border-t-transparent rounded-full animate-spin" />
           </div>
         ) : !data?.data.length ? (
-          <EmptyState />
+          <EmptyState ranged={!isAllTime(range)} />
         ) : (
           <>
             {/* Desktop table */}
@@ -302,12 +316,15 @@ function StatusBadge({ success, error }: { success: boolean; error: string | nul
   );
 }
 
-function EmptyState() {
+/** `ranged`: a date range is set, so "nothing here" does not mean nothing was ever sent. */
+function EmptyState({ ranged }: { ranged: boolean }) {
   return (
     <div className="flex flex-col items-center justify-center py-20 text-center text-gray-400 gap-3">
       <AlertCircle className="w-8 h-8 opacity-30" />
-      <p className="text-sm">No messages sent yet</p>
-      <p className="text-xs">Messages sent via the SMS gateway will appear here</p>
+      <p className="text-sm">{ranged ? 'No messages sent in this period' : 'No messages sent yet'}</p>
+      <p className="text-xs">
+        {ranged ? 'Try a wider date range' : 'Messages sent via the SMS gateway will appear here'}
+      </p>
     </div>
   );
 }

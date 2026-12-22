@@ -25,6 +25,7 @@ import {
   ResubmitHajjDocumentItemDto,
 } from './dto/resubmit-hajj-document.dto';
 import { QueryHajjApplicationsDto } from './dto/query-hajj-applications.dto';
+import { applyDateRange } from '../common/utils/date-range';
 import { PublicUploadService } from '../integrations/storage/public-upload.service';
 import { HajjSmsTemplates } from './hajj-sms-templates';
 import { HajjEmailTemplates } from './hajj-email-templates';
@@ -44,6 +45,8 @@ const EVENT = {
 export interface HajjApplicationFilters {
   status?: HajjApplicationStatus;
   search?: string;
+  dateFrom?: string;
+  dateTo?: string;
 }
 
 /**
@@ -162,6 +165,7 @@ export class HajjService {
         }),
       );
     }
+    applyDateRange(qb, 'a.created_at', filters);
     return qb.orderBy('a.created_at', 'DESC');
   }
 
@@ -279,13 +283,14 @@ export class HajjService {
   }
 
   /** Counts for the admin dashboard cards. */
-  async adminStats() {
-    const rows: { status: HajjApplicationStatus; count: string }[] = await this.applications
+  async adminStats(filters: { dateFrom?: string; dateTo?: string } = {}) {
+    const qb = this.applications
       .createQueryBuilder('a')
       .select('a.status', 'status')
       .addSelect('COUNT(*)', 'count')
-      .groupBy('a.status')
-      .getRawMany();
+      .groupBy('a.status');
+    applyDateRange(qb, 'a.created_at', filters);
+    const rows: { status: HajjApplicationStatus; count: string }[] = await qb.getRawMany();
 
     const byStatus = Object.fromEntries(
       Object.values(HajjApplicationStatus).map((s) => [s, 0]),

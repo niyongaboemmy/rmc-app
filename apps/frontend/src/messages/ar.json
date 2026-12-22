@@ -2400,7 +2400,7 @@
       "goodMorning": "صباح الخير",
       "goodAfternoon": "مساء الخير",
       "goodEvening": "مساء النور",
-      "subtitle": "إليك ما يحدث في المنصة اليوم.",
+      "subtitle": "ما ينتظر فريقكم الآن، وكيف تسير كل خدمة.",
       "refresh": "تحديث",
       "totalMembers": "إجمالي الأعضاء",
       "pendingApproval": "في انتظار الموافقة",
@@ -2452,13 +2452,136 @@
         "manageRoles": "إدارة الأدوار"
       },
       "status": {
-        "api": "خادم API",
+        "api": "الخادم",
         "database": "قاعدة البيانات",
         "auth": "خدمة المصادقة",
         "fileServer": "خادم الملفات",
-        "redis": "ذاكرة Redis",
+        "redis": "الذاكرة المؤقتة",
         "operational": "يعمل",
         "down": "متوقف"
+      },
+      "now": {
+        "title": "اليوم، {date}",
+        "live": "مباشر",
+        "paused": "التحديث متوقف",
+        "updated": "آخر تحديث {when}",
+        "requests": "طلبات جديدة",
+        "requestsLatest": "آخر طلب وصل {when}",
+        "requestsNone": "لم يصل أي طلب بعد",
+        "donations": "التبرعات المستلمة",
+        "donationsCount": "{count, plural, =0 {لا تبرعات بعد} one {تبرع واحد} two {تبرعان} few {{count} تبرعات} many {{count} تبرعًا} other {{count} تبرع}}",
+        "donationsAwaiting": "{count, plural, =0 {لا تبرعات بعد} one {تبرع واحد} two {تبرعان} few {{count} تبرعات} many {{count} تبرعًا} other {{count} تبرع}}، {awaiting} بانتظار الدفع",
+        "messages": "رسائل جديدة",
+        "messagesUnread": "{count, plural, =0 {كل الرسائل مقروءة} other {{count} غير مقروءة في البريد}}",
+        "signedIn": "سجّلوا الدخول",
+        "joined": "{count, plural, =0 {لا حسابات جديدة} one {حساب جديد واحد} two {حسابان جديدان} few {{count} حسابات جديدة} many {{count} حسابًا جديدًا} other {{count} حساب جديد}}"
+      },
+      "feed": {
+        "title": "أحدث النشاطات",
+        "subtitle": "أحدث ما وصل في كل الأقسام المتاحة لك",
+        "empty": "لم يصل شيء بعد.",
+        "status": {
+          "awaiting": "بالانتظار",
+          "inProgress": "قيد التنفيذ",
+          "approved": "مقبول",
+          "other": "أخرى",
+          "rejected": "مرفوض",
+          "received": "مُستلَم",
+          "awaitingPayment": "بانتظار الدفع",
+          "failed": "فشل",
+          "read": "مقروءة",
+          "unread": "غير مقروءة",
+          "handled": "تمت معالجتها",
+          "completed": "مكتمل",
+          "published": "منشور",
+          "awaitingAnswer": "بانتظار الإجابة"
+        }
+      },
+      "delta": {
+        "vsPrevious": "مقارنة بالفترة السابقة",
+        "new": "جديد",
+        "same": "بلا تغيير"
+      },
+      "kpi": {
+        "requests": "الطلبات المستلمة",
+        "decided": "ما تم البتّ فيه",
+        "decidedOf": "{decided} من {total} مقبول أو مرفوض",
+        "donations": "التبرعات المستلمة",
+        "messages": "الرسائل المستلمة"
+      },
+      "chart": {
+        "view": "طريقة العرض",
+        "viewChart": "رسم بياني",
+        "viewTable": "جدول",
+        "period": "الفترة",
+        "hint": {
+          "day": "انقر لفتح هذا اليوم",
+          "week": "انقر لفتح هذا الأسبوع",
+          "month": "انقر لفتح هذا الشهر"
+        },
+        "requests": {
+          "title": "الطلبات عبر الزمن",
+          "per": {
+            "day": "المستلمة في جميع الخدمات، يوميًا",
+            "week": "المستلمة في جميع الخدمات، أسبوعيًا",
+            "month": "المستلمة في جميع الخدمات، شهريًا"
+          },
+          "column": "الطلبات",
+          "value": "{count, plural, =0 {لا طلبات} one {طلب واحد} two {طلبان} few {{count} طلبات} many {{count} طلبًا} other {{count} طلب}}",
+          "open": "فتح الطلبات المستلمة في هذه الأيام",
+          "empty": "لم تُستلم أي طلبات في هذه الفترة",
+          "summary": "عدد الطلبات المستلمة في هذه الفترة: {count}"
+        },
+        "donations": {
+          "title": "التبرعات عبر الزمن",
+          "per": {
+            "day": "التبرعات المكتملة، يوميًا",
+            "week": "التبرعات المكتملة، أسبوعيًا",
+            "month": "التبرعات المكتملة، شهريًا"
+          },
+          "column": "المبلغ ({currency})",
+          "open": "فتح التبرعات في هذه الأيام",
+          "empty": "لا تبرعات مكتملة في هذه الفترة",
+          "summary": "تم استلام {amount} في هذه الفترة",
+          "completed": "مكتملة",
+          "pending": "بانتظار الدفع",
+          "failed": "فاشلة",
+          "allTime": "المستلم منذ البداية"
+        }
+      },
+      "outcomes": {
+        "title": "أين وصلت هذه الطلبات",
+        "subtitle": "الطلبات المستلمة في هذه الفترة، بحالتها اليوم",
+        "awaiting": "بانتظار فريقكم",
+        "inProgress": "قيد التنفيذ",
+        "approved": "مقبولة",
+        "other": "أخرى",
+        "rejected": "مرفوضة"
+      },
+      "services": {
+        "title": "الخدمات",
+        "subtitle": "الطلبات المستلمة في هذه الفترة. كل بطاقة تفتح قائمتها بالتواريخ نفسها.",
+        "waiting": "{count} بالانتظار",
+        "received": "مستلمة",
+        "allTime": "الإجمالي {count}"
+      },
+      "registers": {
+        "title": "السجلات",
+        "subtitle": "المسجَّل لدينا، وما أُضيف في هذه الفترة",
+        "added": "أُضيف {count}",
+        "noneAdded": "لم يُضف شيء"
+      },
+      "period": {
+        "title": "خلال الفترة",
+        "subtitle": "اختر التواريخ المراد عرضها",
+        "compared": "{range}، مقارنة بـ {previous}",
+        "error": "تعذّر تحميل هذه الأرقام.",
+        "retry": "أعد المحاولة"
+      },
+      "system": {
+        "checking": "جارٍ الفحص…",
+        "checked": "آخر فحص {when}",
+        "checkedWithLatency": "آخر فحص {when}، زمن الاستجابة {ms} مللي ثانية"
       }
     },
     "content": {
@@ -3109,6 +3232,27 @@
         "label": "الترجمات",
         "ok": "مكتملة"
       }
+    },
+    "dateRange": {
+      "label": "الفترة الزمنية",
+      "presets": {
+        "all": "كل الأوقات",
+        "today": "اليوم",
+        "yesterday": "أمس",
+        "last7": "آخر 7 أيام",
+        "last30": "آخر 30 يومًا",
+        "last90": "آخر 90 يومًا",
+        "thisMonth": "هذا الشهر",
+        "lastMonth": "الشهر الماضي",
+        "thisYear": "هذه السنة"
+      },
+      "since": "منذ {date}",
+      "until": "حتى {date}",
+      "clear": "مسح الفترة",
+      "custom": "فترة مخصصة",
+      "from": "من",
+      "to": "إلى",
+      "apply": "تطبيق"
     }
   },
   "galleryPage": {

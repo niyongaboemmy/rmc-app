@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -17,6 +17,9 @@ import {
 } from '@/lib/announcementsApi';
 import { fileUrl } from '@/lib/api';
 import { NotifySubscribersButton } from '@/components/admin/NotifySubscribersButton';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isInRange } from '@/lib/dateRange';
 import {
   Bell, ArrowLeft, Plus, Edit2, Trash2, Save,
   Upload, X, Eye, Paperclip, AlertCircle,
@@ -110,6 +113,13 @@ function AnnouncementsManager({ embedded = false }: { embedded?: boolean } = {})
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [listLang, setListLang] = useState<Lang>('en');
+  // By publish date — the date each row shows. It can be ahead: announcements are scheduled.
+  const { range, setRange } = useDateRange();
+
+  const visible = useMemo(
+    () => items.filter((item) => isInRange(item.publishAt, range)),
+    [items, range],
+  );
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -285,10 +295,18 @@ function AnnouncementsManager({ embedded = false }: { embedded?: boolean } = {})
         </div>
       </div>
 
-      {/* Language switcher for list preview */}
-      <div className="flex items-center gap-3">
+      {/* Language switcher for list preview + publish-date range */}
+      <div className="flex flex-wrap items-center gap-3">
         <span className="text-xs font-semibold text-gray-400">Preview language:</span>
         <LanguageTabs lang={listLang} onChange={setListLang} />
+        <DateRangeFilter
+          value={range}
+          onChange={setRange}
+          align="end"
+          allowFuture
+          label="Publish date"
+          className="ms-auto"
+        />
       </div>
 
       {/* Announcement list */}
@@ -296,19 +314,25 @@ function AnnouncementsManager({ embedded = false }: { embedded?: boolean } = {})
         <div className="space-y-3">
           {[0, 1, 2].map((i) => <div key={i} className="h-24 rounded-2xl bg-gray-100 animate-pulse" />)}
         </div>
-      ) : items.length === 0 ? (
+      ) : visible.length === 0 ? (
         <div className="text-center py-20">
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-blue-50 mb-4">
             <Bell className="w-7 h-7 text-blue-400" />
           </div>
-          <p className="text-sm font-semibold text-gray-400">No announcements yet</p>
-          <button onClick={openCreate} className="mt-4 text-sm text-blue-600 font-semibold hover:underline">
-            Create your first announcement →
-          </button>
+          {items.length === 0 ? (
+            <>
+              <p className="text-sm font-semibold text-gray-400">No announcements yet</p>
+              <button onClick={openCreate} className="mt-4 text-sm text-blue-600 font-semibold hover:underline">
+                Create your first announcement →
+              </button>
+            </>
+          ) : (
+            <p className="text-sm font-semibold text-gray-400">No announcements in this period</p>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
-          {items.map((item) => {
+          {visible.map((item) => {
             const title   = item.titleI18n?.[listLang]   || item.titleI18n?.en   || item.title;
             const preview = item.contentI18n?.[listLang] || item.contentI18n?.en || item.content;
             const isRtl   = listLang === 'ar';

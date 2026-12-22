@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
@@ -35,6 +35,9 @@ import { generateImageVersions, uploadGalleryVersions } from '@/lib/galleryApi';
 import { RichTextEditor } from '@/components/ui/RichTextEditor';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { NotifySubscribersButton } from '@/components/admin/NotifySubscribersButton';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isInRange } from '@/lib/dateRange';
 
 type Lang = 'en' | 'rw' | 'ar';
 
@@ -79,6 +82,18 @@ function BlogManager({ embedded = false }: { embedded?: boolean } = {}) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const posts = content.posts;
+
+  // By the post's own date (an ISO day, see BlogPostItem). Each post keeps its
+  // place in `posts`: edit and delete address a post by that index, so a filtered
+  // list must not renumber them.
+  const { range, setRange } = useDateRange();
+  const visiblePosts = useMemo(
+    () =>
+      posts
+        .map((post, index) => ({ post, index }))
+        .filter(({ post }) => isInRange(post.date, range)),
+    [posts, range],
+  );
 
   // Load saved content; fall back to seeded defaults when the section is unset.
   useEffect(() => {
@@ -272,18 +287,30 @@ function BlogManager({ embedded = false }: { embedded?: boolean } = {}) {
         </button>
       </div>
 
-      {/* Preview language tabs */}
-      <LanguageTabs lang={lang} onChange={setLang} />
+      {/* Preview language tabs + post-date range */}
+      <div className="flex flex-wrap items-center gap-3">
+        <LanguageTabs lang={lang} onChange={setLang} />
+        <DateRangeFilter
+          value={range}
+          onChange={setRange}
+          align="end"
+          allowFuture
+          label="Post date"
+          className="ms-auto"
+        />
+      </div>
 
       {/* Posts grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-        {posts.length === 0 && (
+        {visiblePosts.length === 0 && (
           <div className="col-span-full text-center py-16 text-gray-300">
             <Newspaper className="w-10 h-10 mx-auto mb-3 opacity-40" />
-            <p className="text-sm">No posts yet. Create your first article.</p>
+            <p className="text-sm">
+              {posts.length === 0 ? 'No posts yet. Create your first article.' : 'No posts in this period.'}
+            </p>
           </div>
         )}
-        {posts.map((post, index) => {
+        {visiblePosts.map(({ post, index }) => {
           const title = post.title[lang] || post.title.en;
           const category = post.category[lang] || post.category.en;
           const img = resolveBlogImage(post.image);

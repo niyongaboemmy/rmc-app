@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { useAuth } from '@/contexts/AuthContext';
 import { Permission } from '@/lib/permissions';
@@ -8,6 +8,9 @@ import { ToastProvider, useToast } from '@/components/ui/Toast';
 import { ConfirmModal } from '@/components/ui/Modal';
 import { RichTextEditor } from '@/components/ui/RichTextEditor';
 import { subscribersApi, type Subscriber } from '@/lib/subscribersApi';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isInRange } from '@/lib/dateRange';
 import { Mail, Users, Send, Trash2, RefreshCw, FileSpreadsheet, Upload, X } from 'lucide-react';
 
 export default function SubscribersPage() {
@@ -26,6 +29,7 @@ function SubscribersManager() {
   const [items, setItems] = useState<Subscriber[]>([]);
   const [active, setActive] = useState(0);
   const [loading, setLoading] = useState(true);
+  const { range, setRange } = useDateRange();
 
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
@@ -65,6 +69,12 @@ function SubscribersManager() {
   }, [error]);
 
   useEffect(() => { load(); }, [load]);
+
+  // The list only: the stat cards and the broadcast count stay on every subscriber.
+  const visible = useMemo(
+    () => items.filter((s) => isInRange(s.createdAt, range)),
+    [items, range],
+  );
 
   const bodyHasText = body.replace(/<[^>]*>/g, '').trim().length > 0;
 
@@ -236,20 +246,27 @@ function SubscribersManager() {
       )}
 
       {/* List */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-50">
-          <h2 className="text-sm font-bold text-gray-700">All subscribers ({items.length})</h2>
-          <button onClick={load} className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-rmc-green">
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
-          </button>
+      {/* No overflow-hidden: the date filter's menu opens past the card's edge. */}
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-gray-50">
+          <h2 className="text-sm font-bold text-gray-700">All subscribers ({visible.length})</h2>
+          {/* The filter sits at the row's end so its menu, which opens leftwards, fits on a phone. */}
+          <div className="ms-auto flex items-center gap-3">
+            <button onClick={load} className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-rmc-green">
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
+            </button>
+            <DateRangeFilter value={range} onChange={setRange} align="end" label="Subscribed" />
+          </div>
         </div>
         {loading ? (
           <div className="py-16 text-center text-gray-400 text-sm">Loading…</div>
-        ) : items.length === 0 ? (
-          <div className="py-16 text-center text-gray-400 text-sm">No subscribers yet.</div>
+        ) : visible.length === 0 ? (
+          <div className="py-16 text-center text-gray-400 text-sm">
+            {items.length === 0 ? 'No subscribers yet.' : 'No subscribers in this period.'}
+          </div>
         ) : (
           <div className="divide-y divide-gray-50">
-            {items.map((s) => (
+            {visible.map((s) => (
               <div key={s.id} className="flex items-center gap-3 px-5 py-3">
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium text-gray-900 truncate">{s.email}</span>

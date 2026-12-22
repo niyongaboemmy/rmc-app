@@ -171,17 +171,20 @@ export class AdminOverviewService {
     },
   };
 
-  private can(caller: OverviewCaller, permission: Permission): boolean {
-    // The same bypasses PermissionsGuard grants.
+  /** Whether the caller holds a permission, with the same bypasses PermissionsGuard grants. */
+  can(caller: OverviewCaller, permission: Permission): boolean {
     if (caller.role === 'superadmin') return true;
     const held = caller.permissions ?? [];
     return held.includes('*') || held.includes(permission);
   }
 
+  /** The sections this caller can open — everything else is left out of every answer. */
+  visibleSections(caller: OverviewCaller): PendingSection[] {
+    return PENDING_SECTIONS.filter((key) => this.can(caller, this.sections[key].permission));
+  }
+
   async pendingCounts(caller: OverviewCaller): Promise<PendingCounts> {
-    const visible = PENDING_SECTIONS.filter((key) =>
-      this.can(caller, this.sections[key].permission),
-    );
+    const visible = this.visibleSections(caller);
     const results = await Promise.allSettled(visible.map((key) => this.sections[key].count()));
 
     const counts: PendingCounts = {};

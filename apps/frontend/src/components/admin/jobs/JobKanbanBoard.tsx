@@ -90,6 +90,13 @@ function emptyBoard(loading: boolean): BoardState {
 export interface JobKanbanBoardProps {
   locale: string;
   search: string;
+  /**
+   * The page's date range, as YYYY-MM-DD days (both included). Every column is
+   * read under it, so the cards and the column counts cover the same
+   * applications as the table view. Left out, the board shows every application.
+   */
+  dateFrom?: string;
+  dateTo?: string;
   /** JOB_APPLICATIONS_MANAGE — without it the board is read-only: no dragging, no move menu. */
   canManage: boolean;
   /** Reports the summed column totals so the page header can show one number. */
@@ -107,7 +114,14 @@ export interface JobKanbanBoardProps {
  * per-column independent fetch, a stale-request guard and optimistic-move
  * rollback — are identical; only the data shape and card fields differ.
  */
-export function JobKanbanBoard({ locale, search, canManage, onTotalChange }: JobKanbanBoardProps) {
+export function JobKanbanBoard({
+  locale,
+  search,
+  dateFrom,
+  dateTo,
+  canManage,
+  onTotalChange,
+}: JobKanbanBoardProps) {
   const { success, error: toastError } = useToast();
 
   const [board, setBoard] = useState<BoardState>(() => emptyBoard(true));
@@ -147,6 +161,8 @@ export function JobKanbanBoard({ locale, search, canManage, onTotalChange }: Job
         try {
           const result = await jobsAdminApi.list({
             search: search || undefined,
+            dateFrom,
+            dateTo,
             status: col.status,
             page: 1,
             limit: COLUMN_PAGE_SIZE,
@@ -163,7 +179,7 @@ export function JobKanbanBoard({ locale, search, canManage, onTotalChange }: Job
 
     if (token !== requestRef.current) return; // a newer filter change already won
     setBoard(Object.fromEntries(entries) as BoardState);
-  }, [search]);
+  }, [search, dateFrom, dateTo]);
 
   // Debounced so typing in the search box doesn't fire seven requests a keystroke.
   useEffect(() => {
@@ -183,6 +199,8 @@ export function JobKanbanBoard({ locale, search, canManage, onTotalChange }: Job
     try {
       const result = await jobsAdminApi.list({
         search: search || undefined,
+        dateFrom,
+        dateTo,
         status,
         page: 1,
         limit: nextLimit,

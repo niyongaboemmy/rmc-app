@@ -7,6 +7,8 @@ import { apiClient } from '@/lib/api';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { useAuth } from '@/contexts/AuthContext';
 import { Permission } from '@/lib/permissions';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
 
 interface MemberRow {
   id: string;
@@ -59,6 +61,8 @@ function AdminMembersContent() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<ApprovalStatus>('all');
+  // Filters on the day the member registered.
+  const { range, setRange, params: dateParams } = useDateRange();
   const [approvalModal, setApprovalModal] = useState<{ id: string; name: string } | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
@@ -66,7 +70,7 @@ function AdminMembersContent() {
   const fetchMembers = useCallback(async () => {
     setLoading(true);
     try {
-      const params: Record<string, string | number> = { page, limit: 20 };
+      const params: Record<string, string | number> = { page, limit: 20, ...dateParams };
       if (search) params.search = search;
       if (statusFilter !== 'all') params.approvalStatus = statusFilter;
       const res = await apiClient.get<{ data: MembersResponse }>('/members', { params });
@@ -79,7 +83,7 @@ function AdminMembersContent() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, statusFilter]);
+  }, [page, search, statusFilter, dateParams]);
 
   useEffect(() => { fetchMembers(); }, [fetchMembers]);
 
@@ -124,7 +128,7 @@ function AdminMembersContent() {
         </div>
 
         {/* Filters */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-6 flex flex-col sm:flex-row gap-3">
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-6 flex flex-col sm:flex-row sm:flex-wrap gap-3">
           <input
             type="text"
             placeholder={t('search')}
@@ -147,6 +151,13 @@ function AdminMembersContent() {
               </button>
             ))}
           </div>
+          {/* Kept on the row's end edge at every width, so its menu (aligned to that edge) never overflows. */}
+          <DateRangeFilter
+            value={range}
+            onChange={(r) => { setRange(r); setPage(1); }}
+            align="end"
+            className="self-end sm:ms-auto sm:self-center"
+          />
         </div>
 
         {/* Table */}

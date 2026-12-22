@@ -24,6 +24,9 @@ import {
   dawahApi,
   type DawahCourse, type DawahCategory, type ContentStatus,
 } from '@/lib/dawahApi';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isInRange } from '@/lib/dateRange';
 
 export default function AdminDawahCoursesPage() {
   return (
@@ -54,6 +57,8 @@ function CoursesAdmin() {
   const [deleting, setDeleting] = useState<DawahCourse | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
+  // Applied in the browser only: the courses endpoint rejects query params it does not know.
+  const { range, setRange } = useDateRange();
 
   const fetchCourses = useCallback(async () => {
     setLoading(true);
@@ -81,6 +86,7 @@ function CoursesAdmin() {
         if (categoryFilter && c.categoryId !== categoryFilter) return false;
         if (levelFilter && c.level !== levelFilter) return false;
         if (statusFilter && c.status !== statusFilter) return false;
+        if (!isInRange(c.createdAt, range)) return false;
         if (q) {
           return (
             c.titleEn.toLowerCase().includes(q) ||
@@ -91,7 +97,7 @@ function CoursesAdmin() {
         }
         return true;
       }),
-    [courses, q, categoryFilter, levelFilter, statusFilter],
+    [courses, q, categoryFilter, levelFilter, statusFilter, range],
   );
 
   const categoryName = (c: DawahCourse) =>
@@ -204,6 +210,7 @@ function CoursesAdmin() {
           className="w-full sm:w-44"
           triggerClassName="rounded-xl px-3 py-2.5 text-sm"
         />
+        <DateRangeFilter value={range} onChange={setRange} align="end" className="ms-auto" />
       </div>
 
       {/* Table */}

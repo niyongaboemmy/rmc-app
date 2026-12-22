@@ -2400,7 +2400,7 @@
       "goodMorning": "Good morning",
       "goodAfternoon": "Good afternoon",
       "goodEvening": "Good evening",
-      "subtitle": "Here's what's happening across the platform today.",
+      "subtitle": "What needs your team now, and how every service has been doing.",
       "refresh": "Refresh",
       "totalMembers": "Total Members",
       "pendingApproval": "Pending Approval",
@@ -2443,7 +2443,7 @@
           "unread": "unread"
         }
       },
-      "systemStatus": "System Status",
+      "systemStatus": "System status",
       "platformVersion": "RMC Digital Platform v2.0",
       "action": {
         "approveMembers": "Review Members",
@@ -2452,13 +2452,136 @@
         "manageRoles": "Manage Roles"
       },
       "status": {
-        "api": "API Server",
-        "database": "PostgreSQL",
+        "api": "Server",
+        "database": "Database",
         "auth": "Auth Service",
         "fileServer": "File Server",
-        "redis": "Redis Cache",
+        "redis": "Cache",
         "operational": "Operational",
         "down": "Down"
+      },
+      "now": {
+        "title": "Today, {date}",
+        "live": "Live",
+        "paused": "Not updating",
+        "updated": "updated {when}",
+        "requests": "New requests",
+        "requestsLatest": "Latest came in {when}",
+        "requestsNone": "None received yet",
+        "donations": "Donations received",
+        "donationsCount": "{count, plural, =0 {No donations yet} one {# donation} other {# donations}}",
+        "donationsAwaiting": "{count, plural, =0 {No donations yet} one {# donation} other {# donations}}, {awaiting} awaiting payment",
+        "messages": "New messages",
+        "messagesUnread": "{count, plural, =0 {The inbox is all read} other {# unread in the inbox}}",
+        "signedIn": "People signed in",
+        "joined": "{count, plural, =0 {No new accounts} one {# new account} other {# new accounts}}"
+      },
+      "feed": {
+        "title": "Latest activity",
+        "subtitle": "The newest arrivals across everything you can open",
+        "empty": "Nothing has come in yet.",
+        "status": {
+          "awaiting": "Waiting",
+          "inProgress": "In progress",
+          "approved": "Approved",
+          "other": "Other",
+          "rejected": "Rejected",
+          "received": "Received",
+          "awaitingPayment": "Awaiting payment",
+          "failed": "Failed",
+          "read": "Read",
+          "unread": "Unread",
+          "handled": "Handled",
+          "completed": "Completed",
+          "published": "Published",
+          "awaitingAnswer": "Awaiting an answer"
+        }
+      },
+      "delta": {
+        "vsPrevious": "vs previous period",
+        "new": "New",
+        "same": "No change"
+      },
+      "kpi": {
+        "requests": "Requests received",
+        "decided": "Decided so far",
+        "decidedOf": "{decided} of {total} approved or rejected",
+        "donations": "Donations received",
+        "messages": "Messages received"
+      },
+      "chart": {
+        "view": "Show as",
+        "viewChart": "Chart",
+        "viewTable": "Table",
+        "period": "Period",
+        "hint": {
+          "day": "Click to open this day",
+          "week": "Click to open this week",
+          "month": "Click to open this month"
+        },
+        "requests": {
+          "title": "Requests over time",
+          "per": {
+            "day": "Received across all services, per day",
+            "week": "Received across all services, per week",
+            "month": "Received across all services, per month"
+          },
+          "column": "Requests",
+          "value": "{count, plural, one {# request} other {# requests}}",
+          "open": "Open the requests received in these days",
+          "empty": "No requests were received in this period",
+          "summary": "{count, plural, one {# request was} other {# requests were}} received in this period"
+        },
+        "donations": {
+          "title": "Donations over time",
+          "per": {
+            "day": "Completed donations, per day",
+            "week": "Completed donations, per week",
+            "month": "Completed donations, per month"
+          },
+          "column": "Amount ({currency})",
+          "open": "Open the donations made in these days",
+          "empty": "No completed donations in this period",
+          "summary": "{amount} received in this period",
+          "completed": "Completed",
+          "pending": "Awaiting payment",
+          "failed": "Failed",
+          "allTime": "Received all time"
+        }
+      },
+      "outcomes": {
+        "title": "Where these requests stand",
+        "subtitle": "Requests received in this period, as they are today",
+        "awaiting": "Waiting on your team",
+        "inProgress": "In progress",
+        "approved": "Approved",
+        "other": "Other",
+        "rejected": "Rejected"
+      },
+      "services": {
+        "title": "Services",
+        "subtitle": "Requests received in this period. Each card opens its list on the same dates.",
+        "waiting": "{count} waiting",
+        "received": "received",
+        "allTime": "{count} in total"
+      },
+      "registers": {
+        "title": "Registers",
+        "subtitle": "Records on file, and how many were added in this period",
+        "added": "{count} added",
+        "noneAdded": "None added"
+      },
+      "period": {
+        "title": "Over the period",
+        "subtitle": "Choose the dates to report on",
+        "compared": "{range}, compared with {previous}",
+        "error": "These figures could not be loaded.",
+        "retry": "Try again"
+      },
+      "system": {
+        "checking": "Checking…",
+        "checked": "Checked {when}",
+        "checkedWithLatency": "Checked {when}, answered in {ms} ms"
       }
     },
     "content": {
@@ -3109,6 +3232,27 @@
         "label": "Translations",
         "ok": "Complete"
       }
+    },
+    "dateRange": {
+      "label": "Date range",
+      "presets": {
+        "all": "All time",
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "last7": "Last 7 days",
+        "last30": "Last 30 days",
+        "last90": "Last 90 days",
+        "thisMonth": "This month",
+        "lastMonth": "Last month",
+        "thisYear": "This year"
+      },
+      "since": "Since {date}",
+      "until": "Until {date}",
+      "clear": "Clear date range",
+      "custom": "Custom range",
+      "from": "From",
+      "to": "To",
+      "apply": "Apply"
     }
   },
   "galleryPage": {

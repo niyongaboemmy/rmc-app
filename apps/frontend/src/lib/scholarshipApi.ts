@@ -97,6 +97,9 @@ export interface ScholarshipProgram {
   status: ScholarshipProgramStatus;
   /** @deprecated Derived from `status`; prefer `status` in new code. */
   isOpen: boolean;
+  /** When the scholarship was first saved. The program lists return it; narrower
+   *  projections of a program may not, hence optional. */
+  createdAt?: string;
 }
 
 export interface StatusHistoryEntry {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -13,6 +13,9 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/Modal';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { localized } from '@/components/dawah/localize';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isInRange } from '@/lib/dateRange';
 import {
   dawahApi, serverMessage,
   type DawahCategory, type PendingSubmission,
@@ -56,6 +59,13 @@ function SubmissionQueue() {
   const [draftAnswerSummary, setDraftAnswerSummary] = useState('');
   const [confirmReject, setConfirmReject] = useState<PendingSubmission | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  // By the day the question was asked. Cut in the browser: the queue endpoint takes no query.
+  const { range, setRange } = useDateRange();
+
+  const visible = useMemo(
+    () => items.filter((s) => isInRange(s.createdAt, range)),
+    [items, range],
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -122,23 +132,31 @@ function SubmissionQueue() {
         >
           <ArrowLeft className="h-4 w-4 rtl:rotate-180" /> {t('discussions.admin.backToLibrary')}
         </Link>
-        <h1 className="mt-3 text-lg font-bold text-gray-900">
-          {t('discussions.admin.submissionsTitle')}
-        </h1>
-        <p className="mt-1 text-sm text-gray-500">{t('discussions.admin.submissionsSubtitle')}</p>
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-lg font-bold text-gray-900">
+              {t('discussions.admin.submissionsTitle')}
+            </h1>
+            <p className="mt-1 text-sm text-gray-500">{t('discussions.admin.submissionsSubtitle')}</p>
+          </div>
+          <DateRangeFilter value={range} onChange={setRange} align="end" className="ms-auto" />
+        </div>
       </div>
 
       {loading ? (
         <div className="flex justify-center py-16">
           <Loader2 className="h-6 w-6 animate-spin text-rmc-green" />
         </div>
-      ) : items.length === 0 ? (
+      ) : visible.length === 0 ? (
         <p className="rounded-lg border border-dashed border-gray-200 py-16 text-center text-sm text-gray-400">
-          {t('discussions.admin.queueEmpty')}
+          {/* "Nothing waiting" would be untrue when the queue has questions outside the range. */}
+          {items.length === 0
+            ? t('discussions.admin.queueEmpty')
+            : t('discussions.count', { count: 0 })}
         </p>
       ) : (
         <ul className="space-y-3">
-          {items.map((s) => (
+          {visible.map((s) => (
             <li key={s.id} className="rounded-xl border border-gray-100 bg-white p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">

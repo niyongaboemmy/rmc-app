@@ -12,6 +12,8 @@ import { Permission } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { ConfirmModal } from '@/components/ui/Modal';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
 import {
   hajjApi,
   HAJJ_FINAL_STATUSES,
@@ -89,6 +91,8 @@ function HajjAdmin() {
   const [stats, setStats] = useState<{ total: number; byStatus: Record<HajjStatus, number> } | null>(null);
   const [status, setStatus] = useState<HajjStatus | ''>('');
   const [search, setSearch] = useState('');
+  // One range for the whole page: the list, the stat cards and the export.
+  const { range, setRange, params } = useDateRange();
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
@@ -100,8 +104,8 @@ function HajjAdmin() {
     setError('');
     try {
       const [list, s] = await Promise.all([
-        hajjApi.admin.list({ status, search, limit: 50 }),
-        hajjApi.admin.stats(),
+        hajjApi.admin.list({ status, search, limit: 50, ...params }),
+        hajjApi.admin.stats(params),
       ]);
       setItems(list.items);
       setStats(s);
@@ -110,7 +114,7 @@ function HajjAdmin() {
     } finally {
       setLoading(false);
     }
-  }, [status, search]);
+  }, [status, search, params]);
 
   useEffect(() => {
     void load();
@@ -124,7 +128,7 @@ function HajjAdmin() {
     setExporting(true);
     setError('');
     try {
-      await hajjApi.admin.exportXlsx({ status, search });
+      await hajjApi.admin.exportXlsx({ status, search, ...params });
     } catch {
       setError('Could not export the report. Please try again.');
     } finally {
@@ -186,8 +190,8 @@ function HajjAdmin() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="relative flex-1 sm:min-w-[12rem]">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
           <input
             value={search}
@@ -202,6 +206,13 @@ function HajjAdmin() {
           options={STATUS_OPTIONS}
           className="w-full sm:w-56"
           triggerClassName="rounded-xl px-3 py-2.5 text-sm"
+        />
+        {/* Kept on the row's end edge at every width, so its menu (aligned to that edge) never overflows. */}
+        <DateRangeFilter
+          value={range}
+          onChange={setRange}
+          align="end"
+          className="self-end sm:ms-auto sm:self-auto"
         />
       </div>
 

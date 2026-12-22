@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, BarChart2 } from 'lucide-react';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
 import { Permission } from '@/lib/permissions';
 import { STATUS_LABELS } from '@/lib/jobWorkflow';
 import { jobsAdminApi, type JobReports } from '@/lib/jobsAdminApi';
@@ -28,8 +30,8 @@ export default function JobReportsPage() {
 function ReportsView() {
   const { locale } = useParams<{ locale: string }>();
 
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  // All time until someone narrows it, as this page has always opened.
+  const { range, setRange, params } = useDateRange();
   const [reports, setReports] = useState<JobReports | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -38,18 +40,13 @@ function ReportsView() {
     setLoading(true);
     setError('');
     try {
-      setReports(
-        await jobsAdminApi.getReports({
-          dateFrom: dateFrom || undefined,
-          dateTo: dateTo || undefined,
-        }),
-      );
+      setReports(await jobsAdminApi.getReports(params));
     } catch {
       setError('Could not load job reports.');
     } finally {
       setLoading(false);
     }
-  }, [dateFrom, dateTo]);
+  }, [params]);
 
   useEffect(() => {
     void load();
@@ -70,38 +67,12 @@ function ReportsView() {
         <p className="mt-1 text-sm text-gray-500">Applications received, broken down by status.</p>
       </div>
 
-      {/* Date range */}
+      {/* Date range — the control carries its own clear button. */}
       <div className="flex flex-col gap-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:flex-row sm:items-end">
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-gray-600">From</label>
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rmc-green"
-          />
+          <p className="mb-1.5 text-xs font-medium text-gray-600">Period</p>
+          <DateRangeFilter value={range} onChange={setRange} />
         </div>
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-gray-600">To</label>
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rmc-green"
-          />
-        </div>
-        {(dateFrom || dateTo) && (
-          <button
-            type="button"
-            onClick={() => {
-              setDateFrom('');
-              setDateTo('');
-            }}
-            className="rounded-lg px-3 py-2 text-xs font-semibold text-gray-500 transition-colors hover:bg-gray-100"
-          >
-            Clear
-          </button>
-        )}
       </div>
 
       {error && (

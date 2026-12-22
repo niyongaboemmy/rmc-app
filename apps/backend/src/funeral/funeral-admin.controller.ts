@@ -140,8 +140,15 @@ export class FuneralAdminController {
   @ApiOperation({ summary: 'List funeral requests' })
   @ApiQuery({ name: 'stage', required: false })
   @ApiQuery({ name: 'search', required: false })
-  findAll(@Query('stage') stage?: string, @Query('search') search?: string) {
-    return this.service.findAll({ stage, search });
+  @ApiQuery({ name: 'dateFrom', required: false })
+  @ApiQuery({ name: 'dateTo', required: false })
+  findAll(
+    @Query('stage') stage?: string,
+    @Query('search') search?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    return this.service.findAll({ stage, search, dateFrom, dateTo });
   }
 
   @Get('stats')
@@ -160,12 +167,16 @@ export class FuneralAdminController {
   @ApiOperation({ summary: 'Export the filtered funeral requests as an .xlsx report' })
   @ApiQuery({ name: 'stage', required: false })
   @ApiQuery({ name: 'search', required: false })
+  @ApiQuery({ name: 'dateFrom', required: false })
+  @ApiQuery({ name: 'dateTo', required: false })
   async exportRequests(
     @Res() res: Response,
     @Query('stage') stage?: string,
     @Query('search') search?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
   ): Promise<void> {
-    const buffer = await this.service.exportXlsx({ stage, search });
+    const buffer = await this.service.exportXlsx({ stage, search, dateFrom, dateTo });
     sendXlsx(res, buffer, 'funeral-requests');
   }
 

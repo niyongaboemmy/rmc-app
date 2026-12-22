@@ -108,7 +108,12 @@ export const funeralApi = {
   },
 
   /** Admin — download the requests matching the filters as an .xlsx report. */
-  exportRequestsXlsx(params?: { stage?: string; search?: string }): Promise<void> {
+  exportRequestsXlsx(params?: {
+    stage?: string;
+    search?: string;
+    dateFrom?: string;
+    dateTo?: string;
+  }): Promise<void> {
     return downloadXlsx('/admin/funeral/requests/export', { ...params }, 'funeral-requests');
   },
 

@@ -136,9 +136,9 @@ export class HajjAdminController {
 
   @Get('stats')
   @Permissions(Permission.HAJJ_VIEW)
-  @ApiOperation({ summary: 'Application counts by status' })
-  stats() {
-    return this.service.adminStats();
+  @ApiOperation({ summary: 'Application counts by status, optionally over a date range' })
+  stats(@Query('dateFrom') dateFrom?: string, @Query('dateTo') dateTo?: string) {
+    return this.service.adminStats({ dateFrom, dateTo });
   }
 
   /**
@@ -156,6 +156,8 @@ export class HajjAdminController {
     const buffer = await this.service.adminExportXlsx({
       status: query.status,
       search: query.search,
+      dateFrom: query.dateFrom,
+      dateTo: query.dateTo,
     });
     sendXlsx(res, buffer, 'hajj-applications');
   }

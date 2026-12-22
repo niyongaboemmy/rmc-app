@@ -4,6 +4,8 @@ import { GraduationCap } from 'lucide-react';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Permission } from '@/lib/permissions';
 import { useAuth } from '@/contexts/AuthContext';
+import { useDateRange } from '@/hooks/useDateRange';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
 import { ScholarshipProgramsTab } from '@/components/admin/scholarship/ScholarshipProgramsTab';
 
 /**
@@ -24,6 +26,9 @@ export default function AdminScholarshipProgramsPage() {
 
 function ProgramsView() {
   const { hasPermission } = useAuth();
+  // When the scholarship was created. The range lives here, with the address
+  // bar; the list applies it and shows the control on its own toolbar row.
+  const { range, setRange } = useDateRange();
 
   return (
     <div className="space-y-6">
@@ -37,7 +42,11 @@ function ProgramsView() {
         </p>
       </div>
 
-      <ScholarshipProgramsTab canManage={hasPermission(Permission.SCHOLARSHIP_MANAGE)} />
+      <ScholarshipProgramsTab
+        canManage={hasPermission(Permission.SCHOLARSHIP_MANAGE)}
+        dateRange={range}
+        toolbar={<DateRangeFilter value={range} onChange={setRange} />}
+      />
     </div>
   );
 }

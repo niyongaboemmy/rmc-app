@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
@@ -11,6 +11,9 @@ import {
 } from '@/components/ui/Modal';
 import { ToastProvider, useToast } from '@/components/ui/Toast';
 import { verseOfDayApi, type VerseOfDay, type VerseInput } from '@/lib/verseOfDayApi';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isInRange } from '@/lib/dateRange';
 import {
   BookOpen, ArrowLeft, Plus, Edit2, Trash2, Quote,
   CalendarDays, CheckCircle2, AlertTriangle, RefreshCw,
@@ -102,6 +105,14 @@ function VerseOfDayManager() {
 
   const today = todayISO();
   const todaysVerse = verses.find((v) => v.displayDate === today) ?? null;
+
+  // By the day a verse is shown, which is usually ahead. The banner above keeps
+  // reading every verse: whether today is covered does not depend on the filter.
+  const { range, setRange } = useDateRange();
+  const visible = useMemo(
+    () => verses.filter((v) => isInRange(v.displayDate, range)),
+    [verses, range],
+  );
 
   const openCreate = useCallback(() => {
     setEditing(null);
@@ -214,12 +225,16 @@ function VerseOfDayManager() {
             </p>
           </div>
         </div>
-        <button
-          onClick={openCreate}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-rmc-green hover:bg-rmc-green-dark text-white text-sm font-semibold rounded-lg shadow-sm transition-colors"
-        >
-          <Plus className="w-4 h-4" /> Add Verse
-        </button>
+        {/* Reversed on a phone: the filter's menu opens leftwards, so it takes the row's end. */}
+        <div className="flex flex-row-reverse items-center gap-2 sm:flex-row">
+          <DateRangeFilter value={range} onChange={setRange} align="end" allowFuture label="Display date" />
+          <button
+            onClick={openCreate}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-rmc-green hover:bg-rmc-green-dark text-white text-sm font-semibold rounded-lg shadow-sm transition-colors"
+          >
+            <Plus className="w-4 h-4" /> Add Verse
+          </button>
+        </div>
       </div>
 
       {/* ── Today status banner ── */}
@@ -259,14 +274,18 @@ function VerseOfDayManager() {
             <RefreshCw className="w-4 h-4" /> Try again
           </button>
         </div>
-      ) : verses.length === 0 ? (
+      ) : visible.length === 0 ? (
         <div className="text-center py-16 text-gray-400">
           <BookOpen className="w-10 h-10 mx-auto mb-3 opacity-40" />
-          <p className="text-sm">No verses scheduled yet. Add your first one above.</p>
+          <p className="text-sm">
+            {verses.length === 0
+              ? 'No verses scheduled yet. Add your first one above.'
+              : 'No verses scheduled in this period.'}
+          </p>
         </div>
       ) : (
         <div className="space-y-3">
-          {verses.map((v) => (
+          {visible.map((v) => (
             <VerseCard
               key={v.id}
               verse={v}

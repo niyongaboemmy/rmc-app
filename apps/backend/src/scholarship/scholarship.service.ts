@@ -34,6 +34,7 @@ import { slugify } from '../common/slugify.util';
 import type { TrackingSubject } from '../tracking/tracking-verification.service';
 import { User } from '../users/entities/user.entity';
 import { District } from '../locations/entities/district.entity';
+import { applyDateRange } from '../common/utils/date-range';
 
 /**
  * An application in any of these statuses blocks a second one for the same
@@ -462,12 +463,7 @@ export class ScholarshipService {
 
     if (status) qb.andWhere('app.status = :status', { status });
     if (programId) qb.andWhere('app.programId = :programId', { programId });
-    if (dateFrom) qb.andWhere('app.createdAt >= :dateFrom', { dateFrom });
-    if (dateTo) {
-      const end = new Date(dateTo);
-      end.setDate(end.getDate() + 1);
-      qb.andWhere('app.createdAt < :dateTo', { dateTo: end.toISOString() });
-    }
+    applyDateRange(qb, 'app.createdAt', { dateFrom, dateTo });
     if (search) {
       qb.andWhere('(app.fullNames ILIKE :q OR app.phone ILIKE :q)', { q: `%${search}%` });
     }
@@ -636,12 +632,7 @@ export class ScholarshipService {
     const qb = this.applicationRepo.createQueryBuilder('app');
     if (filters.programId)
       qb.andWhere('app.programId = :programId', { programId: filters.programId });
-    if (filters.dateFrom) qb.andWhere('app.createdAt >= :dateFrom', { dateFrom: filters.dateFrom });
-    if (filters.dateTo) {
-      const end = new Date(filters.dateTo);
-      end.setDate(end.getDate() + 1);
-      qb.andWhere('app.createdAt < :dateTo', { dateTo: end.toISOString() });
-    }
+    applyDateRange(qb, 'app.createdAt', filters);
 
     const total = await qb.getCount();
 
