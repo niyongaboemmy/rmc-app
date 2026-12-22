@@ -27,6 +27,12 @@ export interface IremboPayWidgetProps {
   checkStatus: (transactionId: string) => Promise<'PENDING' | 'SUCCESSFUL' | 'FAILED'>;
   onConfirmed?: () => void;
   /**
+   * Reports every phase change. A host that can swap the invoice underneath
+   * this component needs it, to avoid doing so while a payment is being
+   * confirmed.
+   */
+  onPhaseChange?: (phase: IremboPaymentPhase) => void;
+  /**
    * Open the payment sheet as soon as the invoice exists, instead of waiting
    * for a second click. The payer already pressed "Pay"; making them press
    * again is a step that communicates nothing.
@@ -61,11 +67,16 @@ export function IremboPayWidget({
   locale = 'EN',
   checkStatus,
   onConfirmed,
+  onPhaseChange,
   autoOpen = false,
   className,
 }: IremboPayWidgetProps) {
   const [copied, setCopied] = useState(false);
   const { phase, error, pay } = useIremboPayment({ checkStatus, locale, onConfirmed });
+
+  useEffect(() => {
+    onPhaseChange?.(phase);
+  }, [phase, onPhaseChange]);
 
   /*
    * Opens once per invoice, not once per mount.

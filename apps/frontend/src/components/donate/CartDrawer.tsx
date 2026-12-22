@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslations } from 'next-intl';
 import {
@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 import { paymentSettingsApi } from '@/lib/paymentSettingsApi';
 import { IremboPayWidget } from '@/components/payments/IremboPayWidget';
 import { ACCEPTED_METHODS } from '@/components/payments/acceptedMethods';
-import { IremboInvoiceHandle } from '@/hooks/useIremboPayment';
+import { IremboInvoiceHandle, IremboPaymentPhase } from '@/hooks/useIremboPayment';
 import { money, type CartItem } from './donateData';
 import { donationsApi } from '@/lib/donationsApi';
 import { buildDonationMessage } from '@/lib/donationMeta';
@@ -408,11 +408,39 @@ export function CartDrawer({
   const [pendingIds, setPendingIds] = useState<string[]>([]);
   const [showPopup, setShowPopup] = useState(false);
   const [confirmedTotal, setConfirmedTotal] = useState(0);
+  /**
+   * What the open payment is actually for, frozen when the invoice is created.
+   *
+   * The basket stays editable while the payment sheet is open, so reading
+   * `items` at confirmation time would put whatever the cart says *now* on the
+   * receipt — not what the donor was charged.
+   */
+  const [checkout, setCheckout] = useState<{
+    items: CartItem[];
+    total: number;
+    transactionId: string;
+    invoiceNumber: string | null;
+    channel: 'momo' | 'card';
+    basketKey: string;
+  } | null>(null);
+
+  /** Identifies the basket an invoice was raised for: what, how much, how often. */
+  const basketKey = useMemo(
+    () => JSON.stringify([currency, recurring, items.map((it) => [it.id, it.amount])]),
+    [currency, recurring, items],
+  );
   const [checkCount, setCheckCount] = useState(0);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [widgetSupported, setWidgetSupported] = useState(false);
   const [cardInvoice, setCardInvoice] = useState<IremboInvoiceHandle | null>(null);
   const [cardBusy, setCardBusy] = useState(false);
+  /** The payer has paid and the backend has not answered yet, or has just said yes. */
+  const [settling, setSettling] = useState(false);
+  const trackWidgetPhase = useCallback(
+    (widgetPhase: IremboPaymentPhase) =>
+      setSettling(widgetPhase === 'confirming' || widgetPhase === 'confirmed'),
+    [],
+  );
 
   // Whether card/bank is on offer is the gateway's answer, not ours: a gateway
   // with no hosted widget — or none configured at all — must not show a card
@@ -531,6 +559,14 @@ export function CartDrawer({
       const anyImmediateFailure = donations.some((d) => d.status === 'failed' || d.status === 'refunded');
 
       setConfirmedTotal(total);
+      setCheckout({
+        items,
+        total,
+        transactionId: cart.transactionId,
+        invoiceNumber: cart.invoiceNumber ?? null,
+        channel: 'momo',
+        basketKey,
+      });
       setPendingIds(pending);
       setCheckCount(0);
 
@@ -552,7 +588,7 @@ export function CartDrawer({
     } finally {
       setSubmitting(false);
     }
-  }, [total, submitting, phone, t, startPolling, buildCartItems]);
+  }, [total, submitting, phone, t, startPolling, buildCartItems, items, basketKey]);
 
   /**
    * Checks out the basket for card/bank.
@@ -582,12 +618,23 @@ export function CartDrawer({
         paymentLinkUrl: cart.paymentLinkUrl ?? undefined,
       });
       setPendingIds(cart.donations.map((d) => d.id));
+      // Without these the confirmation popup, the thank-you page and the
+      // receipt all read the initial 0 and announced a gift of "RWF 0".
+      setConfirmedTotal(total);
+      setCheckout({
+        items,
+        total,
+        transactionId: cart.transactionId,
+        invoiceNumber: cart.invoiceNumber,
+        channel: 'card',
+        basketKey,
+      });
     } catch {
       setError(t('cart.error'));
     } finally {
       setCardBusy(false);
     }
-  }, [total, cardBusy, phone, buildCartItems, t]);
+  }, [total, cardBusy, phone, buildCartItems, t, items, basketKey]);
 
   const handleResend = async () => {
     if (isResending || submitting) return;
@@ -603,6 +650,15 @@ export function CartDrawer({
       const donations = cart.donations;
       const pending = donations.filter((d) => d.status === 'pending').map((d) => d.id);
       const anyImmediateFailure = donations.some((d) => d.status === 'failed' || d.status === 'refunded');
+      setConfirmedTotal(total);
+      setCheckout({
+        items,
+        total,
+        transactionId: cart.transactionId,
+        invoiceNumber: cart.invoiceNumber ?? null,
+        channel: 'momo',
+        basketKey,
+      });
       setPendingIds(pending);
       setCheckCount(0);
       if (pending.length === 0) {
@@ -631,15 +687,40 @@ export function CartDrawer({
     stopPolling();
 
     const now = new Date();
-    const summary: DonationSummary = {
-      reference: `RMC-${now.getTime().toString(36).toUpperCase()}`,
-      dateStr: now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
+    const paid = checkout ?? {
       items,
+      total: confirmedTotal || total,
+      transactionId: '',
+      invoiceNumber: null,
+      channel: 'momo' as const,
+      basketKey,
+    };
+    const summary: DonationSummary = {
+      // The payment's own id — the one the back office and IremboPay both hold.
+      // It used to be a number invented here that existed nowhere else, so a
+      // donor quoting their receipt could not be matched to a payment.
+      reference: paid.transactionId || `RMC-${now.getTime().toString(36).toUpperCase()}`,
+      invoiceNumber: paid.invoiceNumber ?? undefined,
+      dateStr: now.toLocaleString('en-GB', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      items: paid.items,
       currency,
-      total: confirmedTotal,
+      total: paid.total,
       recurring,
-      methodName: t('methods.momo.title'),
+      // The payer picks MTN, Airtel, card or bank inside IremboPay's sheet, and
+      // that choice is not reported back to this page. Claiming "Mobile Money"
+      // for a card payment would put a false statement on a receipt.
+      methodName: paid.channel === 'card' ? t('receipt.methodOnline') : t('methods.momo.title'),
       niyyahLabel,
+      // An anonymous gift carries no identifying detail at all, phone included.
+      donorName: anonymous ? undefined : name.trim() || undefined,
+      donorPhone: anonymous || !phone.trim() ? undefined : toE164(phone.trim()),
+      donorEmail: anonymous || !email.includes('@') ? undefined : email.trim(),
       pendingPaymentIds: [],
     };
 
@@ -652,7 +733,46 @@ export function CartDrawer({
     setAnonymous(false);
     setRecurring(false);
     setPendingIds([]);
-  }, [items, currency, confirmedTotal, recurring, niyyahLabel, t, onSuccess, onClose]);
+    setCheckout(null);
+    // The invoice is settled. Left in place it would greet the donor's next
+    // gift: the drawer stays mounted, so it would reopen this paid invoice,
+    // be told "already paid", and report the new gift as received — with
+    // nothing charged and no donation recorded.
+    setCardInvoice(null);
+    setSettling(false);
+  }, [
+    items,
+    currency,
+    confirmedTotal,
+    total,
+    checkout,
+    basketKey,
+    recurring,
+    niyyahLabel,
+    anonymous,
+    name,
+    phone,
+    email,
+    t,
+    onSuccess,
+    onClose,
+  ]);
+
+  // An invoice is for one basket. Once the donor changes an amount, adds or
+  // removes a gift, or switches to monthly, the open invoice is for something
+  // else — paying it would charge the old total while this panel shows the new
+  // one. Drop it, so "Pay" raises a fresh invoice for what is in the basket now.
+  //
+  // Not while a payment on it is being confirmed, though: the money has left
+  // the donor's account, and dropping the invoice then would lose the
+  // confirmation and show them a "Pay" button for a gift they already made.
+  useEffect(() => {
+    if (!cardInvoice || !checkout || showPopup || settling) return;
+    if (checkout.basketKey === basketKey) return;
+    setCardInvoice(null);
+    setCheckout(null);
+    setPendingIds([]);
+  }, [basketKey, cardInvoice, checkout, showPopup, settling]);
 
   const empty = items.length === 0;
 
@@ -875,12 +995,13 @@ export function CartDrawer({
                       <IremboPayWidget
                         autoOpen
                         invoice={cardInvoice}
-                        amount={total}
+                        amount={checkout?.total ?? total}
                         currency={currency}
                         checkStatus={(txn) =>
                           paymentSettingsApi.getPaymentStatus(txn).then((r) => r.status)
                         }
                         onConfirmed={() => setShowPopup(true)}
+                        onPhaseChange={trackWidgetPhase}
                       />
                     ) : (
                       <>

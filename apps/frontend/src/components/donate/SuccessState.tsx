@@ -5,8 +5,9 @@ import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
+  AlertCircle,
   CheckCircle2,
-  Printer,
+  Download,
   Heart,
   Home,
   RotateCcw,
@@ -15,10 +16,15 @@ import {
   XCircle,
 } from 'lucide-react';
 import { donationsApi } from '@/lib/donationsApi';
+import { ContentKeys, CONTACT_DEFAULT, pick } from '@/lib/content-api';
+import { usePreviewableContent } from '@/lib/content/preview-store';
 import { money, type CartItem, HERO_IMG } from './donateData';
 
 export interface DonationSummary {
+  /** The payment's transaction id — what the back office looks a gift up by. */
   reference: string;
+  /** The payment provider's invoice number, when one was issued. */
+  invoiceNumber?: string;
   dateStr: string;
   items: CartItem[];
   currency: string;
@@ -26,6 +32,10 @@ export interface DonationSummary {
   recurring: boolean;
   methodName: string;
   niyyahLabel: string;
+  /** Left unset for an anonymous gift, so the receipt carries no identity. */
+  donorName?: string;
+  donorPhone?: string;
+  donorEmail?: string;
   /** Donations awaiting payment-gateway confirmation (empty when already paid). */
   pendingPaymentIds: string[];
 }
@@ -43,6 +53,9 @@ export function SuccessState({
   const { reference, dateStr, items, currency, total, recurring, methodName, niyyahLabel, pendingPaymentIds } =
     summary;
   const [dua, setDua] = useState('');
+  // The letterhead's contact line is the one the office maintains in the CMS.
+  const contact = usePreviewableContent(ContentKeys.contact, CONTACT_DEFAULT);
+  const [receipt, setReceipt] = useState<'idle' | 'building' | 'error'>('idle');
 
   const [paymentStatus, setPaymentStatus] = useState<'pending' | 'completed' | 'failed' | null>(
     pendingPaymentIds.length ? 'pending' : null,
@@ -83,44 +96,73 @@ export function SuccessState({
     };
   }, [pendingPaymentIds]);
 
-  const printReceipt = () => {
-    const rows = items
-      .map(
-        (it) =>
-          `<tr><td>${escapeHtml(it.label)}</td><td style="color:#6b7280">${escapeHtml(it.categoryTitle)}</td><td style="text-align:right;font-weight:700">${money(currency, it.amount)}</td></tr>`,
-      )
-      .join('');
-    const dir = locale === 'ar' ? 'rtl' : 'ltr';
-    const html = `<!doctype html><html dir="${dir}" lang="${locale}"><head><meta charset="utf-8"><title>${escapeHtml(t('receipt.title'))} — ${reference}</title>
-      <style>
-        body{font-family:system-ui,-apple-system,sans-serif;color:#111827;max-width:640px;margin:40px auto;padding:0 24px}
-        h1{color:#0D3D24;font-size:22px;margin:0 0 4px}
-        .muted{color:#6b7280;font-size:13px}
-        .badge{display:inline-block;background:#E8F5EE;color:#145C38;font-weight:700;font-size:12px;padding:4px 10px;border-radius:999px;margin-top:8px}
-        table{width:100%;border-collapse:collapse;margin:24px 0;font-size:14px}
-        td,th{padding:10px 0;border-bottom:1px solid #e5e7eb;text-align:${dir === 'rtl' ? 'right' : 'left'}}
-        .total{display:flex;justify-content:space-between;font-size:18px;font-weight:800;padding-top:12px}
-        .meta{font-size:13px;color:#374151;margin-top:8px;line-height:1.8}
-        .foot{margin-top:32px;font-size:12px;color:#9ca3af;border-top:1px solid #e5e7eb;padding-top:16px}
-      </style></head><body>
-      <h1>${escapeHtml(t('receipt.org'))}</h1>
-      <div class="muted">${escapeHtml(t('receipt.title'))}</div>
-      <div class="badge">${escapeHtml(t('receipt.intention', { niyyah: niyyahLabel }))}</div>
-      <div class="meta">
-        <div><strong>${escapeHtml(t('receipt.reference'))}:</strong> ${reference}</div>
-        <div><strong>${escapeHtml(t('receipt.date'))}:</strong> ${escapeHtml(dateStr)}</div>
-        <div><strong>${escapeHtml(t('receipt.method'))}:</strong> ${escapeHtml(methodName)}${recurring ? ` · ${escapeHtml(t('receipt.monthlyRecurring'))}` : ''}</div>
-      </div>
-      <table><thead><tr><th>${escapeHtml(t('receipt.fund'))}</th><th>${escapeHtml(t('receipt.category'))}</th><th style="text-align:${dir === 'rtl' ? 'left' : 'right'}">${escapeHtml(t('receipt.amount'))}</th></tr></thead>
-      <tbody>${rows}</tbody></table>
-      <div class="total"><span>${escapeHtml(t('receipt.total'))}${recurring ? escapeHtml(t('receipt.perMonth')) : ''}</span><span>${money(currency, total)}</span></div>
-      <div class="foot">${escapeHtml(t('receipt.foot1'))}<br/>${escapeHtml(t('receipt.foot2'))}</div>
-      <script>window.onload=function(){window.print()}</script>
-      </body></html>`;
-    const w = window.open('', '_blank', 'width=720,height=900');
-    if (w) {
-      w.document.write(html);
-      w.document.close();
+  // A receipt says the money arrived, so it exists only once the payment is
+  // confirmed: not while a phone prompt is still unanswered, never after a failure.
+  const paymentConfirmed = paymentStatus === null || paymentStatus === 'completed';
+
+  const downloadReceipt = async () => {
+    if (receipt === 'building' || !paymentConfirmed) return;
+    setReceipt('building');
+    try {
+      // pdf-lib is large and most visitors never reach this button.
+      const { buildDonationReceiptBlob, donationReceiptFileName } = await import('@/lib/donationReceipt');
+      const logoPng = await fetch('/logo.png')
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .then((buf) => (buf ? new Uint8Array(buf) : undefined))
+        .catch(() => undefined);
+
+      const blob = await buildDonationReceiptBlob({
+        reference,
+        invoiceNumber: summary.invoiceNumber,
+        dateStr,
+        methodName,
+        recurring,
+        total,
+        lines: items.map((it) => ({ label: it.label, category: it.categoryTitle, amount: it.amount })),
+        formatAmount: (n) => money(currency, n),
+        donor: { name: summary.donorName, phone: summary.donorPhone, email: summary.donorEmail },
+        org: {
+          name: t('receipt.org'),
+          address: pick(contact.address, locale),
+          phone: contact.phone,
+          email: contact.email,
+          website: 'rwandamuslim.org',
+        },
+        labels: {
+          title: t('receipt.title'),
+          official: t('receipt.official'),
+          receivedFrom: t('receipt.receivedFrom'),
+          anonymous: t('cart.anonName'),
+          receiptNo: t('receipt.receiptNo'),
+          date: t('receipt.date'),
+          method: t('receipt.method'),
+          invoice: t('receipt.invoice'),
+          status: t('receipt.status'),
+          paid: t('receipt.paid'),
+          intention: t('receipt.intention', { niyyah: niyyahLabel }),
+          monthlyRecurring: t('receipt.monthlyRecurring'),
+          fund: t('receipt.fund'),
+          amount: t('receipt.amount'),
+          totalPaid: `${t('receipt.totalPaid')}${recurring ? t('receipt.perMonth') : ''}`,
+          thanks: t('receipt.foot1'),
+          statement: t('receipt.foot2'),
+          generated: t('receipt.generated'),
+        },
+        logoPng,
+      });
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = donationReceiptFileName(reference);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      // Revoking at once cancels the download in Safari.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setReceipt('idle');
+    } catch {
+      setReceipt('error');
     }
   };
 
@@ -218,15 +260,29 @@ export function SuccessState({
 
             {/* Action buttons */}
             <div className="flex flex-col gap-3">
-              {/* Primary — full width */}
-              <button
-                type="button"
-                onClick={printReceipt}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-rmc-green px-6 py-3 text-sm font-semibold text-white shadow-md shadow-rmc-green/25 transition-all duration-200 hover:bg-rmc-green-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rmc-green/50"
-              >
-                <Printer className="h-4 w-4 shrink-0" />
-                {t('success.downloadReceipt')}
-              </button>
+              {/* Primary — full width. No receipt is offered for a failed payment. */}
+              {paymentStatus !== 'failed' && (
+                <button
+                  type="button"
+                  onClick={() => void downloadReceipt()}
+                  disabled={!paymentConfirmed || receipt === 'building'}
+                  aria-busy={receipt === 'building'}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-rmc-green px-6 py-3 text-sm font-semibold text-white shadow-md shadow-rmc-green/25 transition-all duration-200 hover:bg-rmc-green-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rmc-green/50 disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none disabled:hover:bg-rmc-green"
+                >
+                  {receipt === 'building' ? (
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                  ) : (
+                    <Download className="h-4 w-4 shrink-0" />
+                  )}
+                  {t('success.downloadReceipt')}
+                </button>
+              )}
+              {receipt === 'error' && (
+                <p role="alert" className="flex items-start gap-2 text-[12.5px] leading-relaxed text-red-600">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  {t('success.receiptError')}
+                </p>
+              )}
 
               {/* Secondary — side by side */}
               <div className="grid grid-cols-2 gap-3">
@@ -253,8 +309,4 @@ export function SuccessState({
       </section>
     </>
   );
-}
-
-function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 }
