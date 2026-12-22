@@ -116,6 +116,7 @@ describe('IntouchPay retirement', () => {
         isConfigured: jest.fn(),
         charge: jest.fn(),
         getStatus: jest.fn(),
+        resendPush: jest.fn(),
       });
 
       expect(service.listProviders()).toHaveLength(2);

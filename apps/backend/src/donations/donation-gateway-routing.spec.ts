@@ -1,4 +1,8 @@
-import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -20,8 +24,13 @@ import { isOnlineDonationMethod, normalizeDonationMethod } from './donation-paym
  */
 describe('Donation gateway routing', () => {
   let service: DonationsService;
-  let donations: { findOne: jest.Mock; save: jest.Mock; create: jest.Mock };
-  let paymentGateway: { getStatus: jest.Mock; canCharge: jest.Mock; charge: jest.Mock };
+  let donations: { findOne: jest.Mock; find: jest.Mock; save: jest.Mock; create: jest.Mock };
+  let paymentGateway: {
+    getStatus: jest.Mock;
+    canCharge: jest.Mock;
+    charge: jest.Mock;
+    resendPush: jest.Mock;
+  };
 
   const chargeResult = {
     status: 'PENDING' as const,
@@ -39,6 +48,7 @@ describe('Donation gateway routing', () => {
     let seq = 0;
     donations = {
       findOne: jest.fn(),
+      find: jest.fn().mockResolvedValue([]),
       // `save` must echo an id back: the service builds the `DON-` transaction
       // id from it, which is what the webhook later matches on.
       save: jest.fn((d) =>
@@ -52,6 +62,7 @@ describe('Donation gateway routing', () => {
       getStatus: jest.fn(),
       canCharge: jest.fn().mockResolvedValue(true),
       charge: jest.fn().mockResolvedValue(chargeResult),
+      resendPush: jest.fn().mockResolvedValue({ status: 'PENDING', sent: true }),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -203,6 +214,52 @@ describe('Donation gateway routing', () => {
       );
     });
 
+    // The gateway rejects an Airtel number pushed as MTN, so a basket that
+    // always said 'MTN' could never prompt an Airtel subscriber.
+    it.each([
+      ['0781234567', 'MTN'],
+      ['+250791234567', 'MTN'],
+      ['0731234567', 'AIRTEL'],
+      ['+250721234567', 'AIRTEL'],
+    ])(
+      "sends the prompt for %s through the donor's own network (%s)",
+      async (donorPhone, network) => {
+        await service.createCart(
+          [{ ...base, donorPhone, paymentMethod: 'momo' } as never],
+          null,
+          'momo',
+        );
+
+        expect(paymentGateway.charge.mock.calls[0][0].pushProvider).toBe(network);
+      },
+    );
+
+    it('asks for no prompt on a card basket', async () => {
+      await service.createCart([item('card')], null, 'card');
+
+      expect(paymentGateway.charge.mock.calls[0][0].pushProvider).toBeUndefined();
+    });
+
+    // The page shows "approve on your phone" on the strength of this flag. An
+    // unsent prompt reported as sent leaves the donor waiting for nothing.
+    it.each([
+      [true, true],
+      [false, false],
+      [undefined, false],
+    ])(
+      'reports the prompt as sent only when the gateway sent it (%s)',
+      async (pushSent, expected) => {
+        paymentGateway.charge.mockResolvedValue({ ...chargeResult, pushSent });
+
+        const result = await service.createCart([item('momo')], null, 'momo');
+
+        expect(result.promptSent).toBe(expected);
+        // Sent or not, the invoice is there to be paid another way.
+        expect(result.invoiceNumber).toBe('880519100001');
+        expect(result.donations.every((d) => d.status === DonationStatus.PENDING)).toBe(true);
+      },
+    );
+
     it('requires a phone number for a MoMo basket', async () => {
       await expect(
         service.createCart([{ amount: 5000, paymentMethod: 'momo' } as never], null, 'momo'),
@@ -216,6 +273,112 @@ describe('Donation gateway routing', () => {
 
       expect(paymentGateway.charge).not.toHaveBeenCalled();
       expect(donations.save).not.toHaveBeenCalled();
+    });
+  });
+  describe('resendCartPrompt()', () => {
+    const TXN = 'DON-1234abcd-1797938317571';
+    const row = (over: Partial<Donation> = {}) =>
+      ({
+        id: '1234abcd-0000-0000-0000-000000000001',
+        status: DonationStatus.PENDING,
+        donorPhone: '+250781234567',
+        paymentReference: TXN,
+        ...over,
+      }) as Donation;
+
+    // Two invoices for one gift are two live prompts; a donor who approves
+    // both — the slow first one, then the one they asked for — pays twice.
+    it('prompts again for the same payment instead of charging a second time', async () => {
+      donations.find.mockResolvedValue([
+        row(),
+        row({ id: '1234abcd-0000-0000-0000-000000000002' }),
+      ]);
+
+      const result = await service.resendCartPrompt(TXN);
+
+      expect(donations.find).toHaveBeenCalledWith({ where: { paymentReference: TXN } });
+      expect(paymentGateway.resendPush).toHaveBeenCalledWith(TXN, '+250781234567', 'MTN');
+      expect(paymentGateway.charge).not.toHaveBeenCalled();
+      expect(result).toEqual({ status: DonationStatus.PENDING, promptSent: true });
+    });
+
+    // The route is public and takes no phone number: the prompt can only go
+    // where the basket was recorded, on the network that number belongs to.
+    it("sends it to the number on record, through that number's network", async () => {
+      donations.find.mockResolvedValue([row({ donorPhone: '+250731234567' })]);
+
+      await service.resendCartPrompt(TXN);
+
+      expect(paymentGateway.resendPush).toHaveBeenCalledWith(TXN, '+250731234567', 'AIRTEL');
+    });
+
+    it('says so when the prompt could not be sent, and leaves the basket payable', async () => {
+      paymentGateway.resendPush.mockResolvedValue({ status: 'PENDING', sent: false });
+      donations.find.mockResolvedValue([row()]);
+
+      const result = await service.resendCartPrompt(TXN);
+
+      expect(result).toEqual({ status: DonationStatus.PENDING, promptSent: false });
+      expect(donations.save).not.toHaveBeenCalled();
+    });
+
+    // Settling a donation sends the donor a confirmation SMS, and the status
+    // check and the webhook already do that. A third writer here would either
+    // skip it or send it twice.
+    it('reports a payment the first prompt already settled, and leaves recording it to the status check', async () => {
+      paymentGateway.resendPush.mockResolvedValue({
+        status: 'SUCCESSFUL',
+        sent: false,
+        responseCode: 'PAID',
+      });
+      donations.find.mockResolvedValue([row()]);
+
+      const result = await service.resendCartPrompt(TXN);
+
+      expect(result).toEqual({ status: DonationStatus.COMPLETED, promptSent: false });
+      expect(donations.save).not.toHaveBeenCalled();
+    });
+
+    it('reports an expired invoice as failed, so the page raises a new one', async () => {
+      paymentGateway.resendPush.mockResolvedValue({ status: 'FAILED', sent: false });
+      donations.find.mockResolvedValue([row()]);
+
+      const result = await service.resendCartPrompt(TXN);
+
+      expect(result).toEqual({ status: DonationStatus.FAILED, promptSent: false });
+    });
+
+    it('does not contact the gateway for a basket that is already settled', async () => {
+      donations.find.mockResolvedValue([row({ status: DonationStatus.COMPLETED })]);
+
+      const result = await service.resendCartPrompt(TXN);
+
+      expect(paymentGateway.resendPush).not.toHaveBeenCalled();
+      expect(result).toEqual({ status: DonationStatus.COMPLETED, promptSent: false });
+    });
+
+    it('sends nothing for a basket with no number a prompt can reach', async () => {
+      donations.find.mockResolvedValue([row({ donorPhone: null })]);
+
+      const result = await service.resendCartPrompt(TXN);
+
+      expect(paymentGateway.resendPush).not.toHaveBeenCalled();
+      expect(result).toEqual({ status: DonationStatus.PENDING, promptSent: false });
+    });
+
+    it('reports nothing sent when the gateway does not answer, without failing the basket', async () => {
+      paymentGateway.resendPush.mockRejectedValue(new Error('socket hang up'));
+      donations.find.mockResolvedValue([row()]);
+
+      const result = await service.resendCartPrompt(TXN);
+
+      expect(result).toEqual({ status: DonationStatus.PENDING, promptSent: false });
+      expect(donations.save).not.toHaveBeenCalled();
+    });
+
+    it('is a 404 for a payment that does not exist', async () => {
+      await expect(service.resendCartPrompt('DON-nope')).rejects.toBeInstanceOf(NotFoundException);
+      expect(paymentGateway.resendPush).not.toHaveBeenCalled();
     });
   });
 });

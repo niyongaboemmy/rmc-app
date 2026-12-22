@@ -16,6 +16,7 @@ import { CreateCampaignDto } from './dto/create-campaign.dto';
 import { UpdateCampaignDto } from './dto/update-campaign.dto';
 import { PaymentGatewayService } from '../payments/payment-gateway.service';
 import { PaymentStatusResult } from '../payments/payment-gateway.port';
+import { momoNetworkFor } from '../payments/momo-network';
 import { SmsService } from '../integrations/sms/sms.service';
 import { DonationSmsTemplates } from './donation-sms-templates';
 import { parseDonationMeta } from './donation-meta';
@@ -152,9 +153,7 @@ export class DonationsService {
   private async failUnreachable(donations: Donation[], error: unknown): Promise<never> {
     const reason = error instanceof Error ? error.message : String(error);
     const ids = donations.map((d) => d.id).join(', ');
-    this.logger.error(
-      `[Donations] Payment provider unreachable for donation(s) ${ids}: ${reason}`,
-    );
+    this.logger.error(`[Donations] Payment provider unreachable for donation(s) ${ids}: ${reason}`);
 
     for (const donation of donations) {
       donation.status = DonationStatus.FAILED;
@@ -390,6 +389,12 @@ export class DonationsService {
     paymentLinkUrl: string | null;
     publicKey: string | null;
     widgetScriptUrl: string | null;
+    /**
+     * True only when a MoMo prompt really went to the donor's phone. When a
+     * prompt was asked for and this is false, the page must not show "approve
+     * on your phone" — the invoice is unpaid and nothing is coming.
+     */
+    promptSent: boolean;
     message: string;
   }> {
     if (dtos.length === 0) throw new BadRequestException('The cart is empty');
@@ -455,6 +460,7 @@ export class DonationsService {
         paymentLinkUrl: null,
         publicKey: null,
         widgetScriptUrl: null,
+        promptSent: false,
         message: 'Recorded without an online payment (development bypass).',
       };
     }
@@ -483,7 +489,11 @@ export class DonationsService {
           quantity: 1,
           description: d.message ?? undefined,
         })),
-        pushProvider: channel === 'momo' ? 'MTN' : undefined,
+        // The prompt goes through the donor's own network, read from the
+        // number. It was always 'MTN', which the gateway rejects for an Airtel
+        // subscriber. An unrecognised number keeps the old value: the provider
+        // refuses to push to it and leaves the invoice payable another way.
+        pushProvider: channel === 'momo' ? (momoNetworkFor(phone) ?? 'MTN') : undefined,
       })
       .catch((error) => this.failUnreachable(saved, error));
 
@@ -504,7 +514,60 @@ export class DonationsService {
       paymentLinkUrl: result.paymentLinkUrl ?? null,
       publicKey: result.publicKey ?? null,
       widgetScriptUrl: result.widgetScriptUrl ?? null,
+      promptSent: result.pushSent === true,
       message: result.message ?? '',
+    };
+  }
+
+  /**
+   * Sends the Mobile Money prompt again for a basket that has not been paid.
+   *
+   * The prompt goes to the number the basket was recorded with and to no other:
+   * this route is public, and a caller who could name the phone could aim
+   * payment prompts at anyone.
+   *
+   * It re-prompts the same payment rather than raising a new one. A donor who
+   * asked again because the first prompt was slow would otherwise have two
+   * prompts for the same gift, and approving both charges them twice.
+   */
+  async resendCartPrompt(
+    transactionId: string,
+  ): Promise<{ status: DonationStatus; promptSent: boolean }> {
+    const basket = await this.donations.find({ where: { paymentReference: transactionId } });
+    if (basket.length === 0) throw new NotFoundException('Payment not found');
+
+    // Already settled one way or the other — by the first prompt, most likely.
+    const open = basket.filter((d) => d.status === DonationStatus.PENDING);
+    if (open.length === 0) return { status: basket[0].status, promptSent: false };
+
+    const phone = basket.find((d) => d.donorPhone)?.donorPhone;
+    const network = momoNetworkFor(phone);
+    // No number a prompt can reach. The invoice is still payable another way.
+    if (!phone || !network) return { status: DonationStatus.PENDING, promptSent: false };
+
+    const result = await this.paymentGateway
+      .resendPush(transactionId, phone, network)
+      .catch((error) => {
+        this.logger.warn(
+          `[Donations] Could not resend the prompt for ${transactionId}: ${(error as Error).message}`,
+        );
+        return null;
+      });
+    // The gateway did not answer. Nothing was sent, and nothing is known to
+    // have changed, so the basket stays as it was.
+    if (!result) return { status: DonationStatus.PENDING, promptSent: false };
+
+    if (result.status === 'PENDING') {
+      return { status: DonationStatus.PENDING, promptSent: result.sent };
+    }
+
+    // The payment resolved while the donor was waiting. Only reported here:
+    // settling a donation has side effects (the confirmation SMS), and those
+    // belong to the one path that already does it — the status check the page
+    // makes next, or the webhook.
+    return {
+      status: result.status === 'SUCCESSFUL' ? DonationStatus.COMPLETED : DonationStatus.FAILED,
+      promptSent: false,
     };
   }
 

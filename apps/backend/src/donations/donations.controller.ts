@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Body, Param, ParseUUIDPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { DonationsService } from './donations.service';
@@ -32,6 +33,20 @@ export class DonationsController {
   })
   createCart(@Body() dto: CreateDonationCartDto, @CurrentUser('id') userId: string | undefined) {
     return this.service.createCart(dto.items, userId ?? null, dto.channel ?? 'momo');
+  }
+
+  // Each call can put a payment prompt on someone's phone, so it is rationed
+  // far below the global limit: a donor needs one or two retries, not a stream.
+  @Post('cart/:transactionId/prompt')
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @ApiOperation({
+    summary: 'Send the Mobile Money prompt again for a basket that is still unpaid',
+  })
+  resendCartPrompt(
+    @Param('transactionId') transactionId: string,
+  ): ReturnType<DonationsService['resendCartPrompt']> {
+    return this.service.resendCartPrompt(transactionId);
   }
 
   @Get(':id/status')

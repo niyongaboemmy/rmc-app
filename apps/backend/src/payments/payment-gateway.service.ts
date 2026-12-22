@@ -6,6 +6,7 @@ import {
   PaymentChargeRequest,
   PaymentChargeResult,
   PaymentGatewayProvider,
+  PaymentPromptResult,
   PaymentStatusResult,
 } from './payment-gateway.port';
 
@@ -140,5 +141,17 @@ export class PaymentGatewayService {
   ): Promise<PaymentStatusResult> {
     const provider = await this.resolve(methodCode, opts);
     return provider.getStatus(reference);
+  }
+
+  /** Re-sends the MoMo prompt for an existing charge. See the port for why. */
+  async resendPush(
+    reference: string,
+    phone: string,
+    network: 'MTN' | 'AIRTEL',
+    methodCode?: PaymentMethodCode | string,
+    opts: GatewayRouteOptions = {},
+  ): Promise<PaymentPromptResult> {
+    const provider = await this.resolve(methodCode, opts);
+    return provider.resendPush(reference, phone, network);
   }
 }

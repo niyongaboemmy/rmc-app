@@ -18,6 +18,7 @@ import {
   PaymentChargeRequest,
   PaymentChargeResult,
   PaymentGatewayProvider,
+  PaymentPromptResult,
   PaymentStatusResult,
 } from '../payment-gateway.port';
 
@@ -135,10 +136,12 @@ export class IremboPayProvider implements PaymentGatewayProvider {
     let message = `Invoice ${invoice.invoiceNumber} created`;
     let responseCode: string = stored.paymentStatus;
 
+    let pushSent: boolean | undefined;
     if (req.pushProvider && status === 'PENDING') {
-      const push = await this.tryPush(invoice.invoiceNumber, req);
+      const push = await this.tryPush(invoice.invoiceNumber, req.payer.phone, req.pushProvider);
       message = push.message;
       if (push.code) responseCode = push.code;
+      pushSent = push.sent;
     }
 
     // The invoice may already have been paid (a duplicate-id recovery, or a
@@ -158,6 +161,7 @@ export class IremboPayProvider implements PaymentGatewayProvider {
       widgetScriptUrl: cfg.widgetScriptUrl,
       responseCode,
       message,
+      pushSent,
       raw: invoice as unknown as Record<string, unknown>,
     };
   }
@@ -186,28 +190,64 @@ export class IremboPayProvider implements PaymentGatewayProvider {
   }
 
   /**
+   * Pushes again on the invoice that is already there.
+   *
+   * Asks IremboPay where the invoice stands first: the earlier prompt may have
+   * been approved in the meantime, and prompting for a paid invoice would ask
+   * the payer for money they have already sent.
+   */
+  async resendPush(
+    reference: string,
+    phone: string,
+    network: 'MTN' | 'AIRTEL',
+  ): Promise<PaymentPromptResult> {
+    const current = await this.getStatus(reference);
+    if (current.status !== 'PENDING') {
+      return {
+        status: current.status,
+        sent: false,
+        responseCode: current.responseCode,
+        message: current.message,
+      };
+    }
+
+    const push = await this.tryPush(current.providerReference, phone, network);
+    return {
+      status: 'PENDING',
+      sent: push.sent,
+      responseCode: push.code ?? current.responseCode,
+      message: push.message,
+    };
+  }
+
+  /**
    * A push failure is recorded and reported, never rethrown: the invoice behind
    * it is still payable by every other channel, and throwing here would discard
    * a perfectly good invoice the payer could still settle.
    */
   private async tryPush(
     invoiceNumber: string,
-    req: PaymentChargeRequest,
-  ): Promise<{ message: string; code?: string }> {
-    if (!req.payer.phone || !isValidMsisdn(req.payer.phone)) {
+    phone: string | undefined,
+    network: 'MTN' | 'AIRTEL',
+  ): Promise<{ sent: boolean; message: string; code?: string }> {
+    if (!phone || !isValidMsisdn(phone)) {
       return {
-        message: `Invoice ${invoiceNumber} created. No MoMo prompt was sent — "${req.payer.phone ?? ''}" is not a valid Rwandan mobile number. The invoice is still payable by card, bank or payment link.`,
+        sent: false,
+        message: `Invoice ${invoiceNumber} created. No MoMo prompt was sent — "${phone ?? ''}" is not a valid Rwandan mobile number. The invoice is still payable by card, bank or payment link.`,
         code: 'BAD_PHONE_NUMBER',
       };
     }
 
     try {
       await this.irembo.initiateMomoPush({
-        accountIdentifier: req.payer.phone,
-        paymentProvider: req.pushProvider as 'MTN' | 'AIRTEL',
+        accountIdentifier: phone,
+        paymentProvider: network,
         invoiceNumber,
       });
-      return { message: `MoMo prompt sent to ${req.payer.phone}. Approve it on your phone.` };
+      return {
+        sent: true,
+        message: `MoMo prompt sent to ${phone}. Approve it on your phone.`,
+      };
     } catch (err) {
       const apiError = err instanceof IremboPayApiError ? err : null;
       const detail = apiError
@@ -219,6 +259,7 @@ export class IremboPayProvider implements PaymentGatewayProvider {
       );
 
       return {
+        sent: false,
         message: `${detail} The invoice is still payable by card, bank or payment link.`,
         code: apiError?.code,
       };

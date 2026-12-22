@@ -75,7 +75,26 @@ export interface PaymentChargeResult {
   widgetScriptUrl?: string;
   responseCode?: string;
   message?: string;
+  /**
+   * Whether a MoMo prompt actually reached the network for the payer's phone.
+   * Set only when a push was asked for.
+   *
+   * `false` does not mean the charge failed — it is still payable — but nothing
+   * will appear on the phone, so the caller has to say so and offer another way
+   * to pay instead of waiting for an approval that cannot come.
+   */
+  pushSent?: boolean;
   raw?: Record<string, unknown>;
+}
+
+/** What came of asking for a MoMo prompt to be sent again. */
+export interface PaymentPromptResult {
+  /** Where the charge stands now — it may have been paid since the first prompt. */
+  status: GatewayStatus;
+  /** True when a new prompt reached the network for the payer's phone. */
+  sent: boolean;
+  responseCode?: string;
+  message?: string;
 }
 
 export interface PaymentStatusResult {
@@ -111,4 +130,16 @@ export interface PaymentGatewayProvider {
   charge(req: PaymentChargeRequest): Promise<PaymentChargeResult>;
   /** `reference` is a provider reference or our own transactionId, provider permitting. */
   getStatus(reference: string): Promise<PaymentStatusResult>;
+  /**
+   * Sends the MoMo prompt again for a charge that already exists.
+   *
+   * A retry has to land on the same charge. Raising a second one for the same
+   * purchase leaves two live prompts, and a payer who approves both — the slow
+   * first one, then the one they asked for — has paid twice.
+   */
+  resendPush(
+    reference: string,
+    phone: string,
+    network: 'MTN' | 'AIRTEL',
+  ): Promise<PaymentPromptResult>;
 }

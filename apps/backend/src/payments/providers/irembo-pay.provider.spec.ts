@@ -127,6 +127,7 @@ describe('IremboPayProvider', () => {
       paymentLinkUrl: 'https://pay.irembopay.com/880519183280',
       publicKey: 'pk_test',
       widgetScriptUrl: CONFIG.widgetScriptUrl,
+      pushSent: true,
     });
   });
 
@@ -221,6 +222,22 @@ describe('IremboPayProvider', () => {
     expect(result.paymentLinkUrl).toBeDefined();
     expect(result.message).toMatch(/still payable by card, bank or payment link/);
     expect(result.responseCode).toBe('PAYMENT_PROVIDER_ERROR');
+    expect(result.pushSent).toBe(false);
+  });
+
+  // A push that dies before IremboPay answers has no error code, so the
+  // response code still reads NEW — exactly what a delivered prompt looks like.
+  // `pushSent` is the only thing that tells the two apart, and without it the
+  // payer is told to approve a prompt that was never sent.
+  it('reports an unsent prompt even when the failure carries no error code', async () => {
+    const initiateMomoPush = jest.fn().mockRejectedValue(new Error('socket hang up'));
+    const { provider } = build({ initiateMomoPush });
+
+    const result = await provider.charge(REQUEST);
+
+    expect(result.status).toBe('PENDING');
+    expect(result.responseCode).toBe('NEW');
+    expect(result.pushSent).toBe(false);
   });
 
   it('skips the push for a malformed phone number but still issues the invoice', async () => {
@@ -232,6 +249,7 @@ describe('IremboPayProvider', () => {
     expect(result.status).toBe('PENDING');
     expect(result.responseCode).toBe('BAD_PHONE_NUMBER');
     expect(result.message).toMatch(/still payable/);
+    expect(result.pushSent).toBe(false);
   });
 
   it('does not push against an invoice that is already paid', async () => {
@@ -251,6 +269,8 @@ describe('IremboPayProvider', () => {
     expect(irembo.initiateMomoPush).not.toHaveBeenCalled();
     expect(result.status).toBe('PENDING');
     expect(result.message).toMatch(/Invoice 880519183280 created/);
+    // Not `false`: no prompt was asked for, so none is missing.
+    expect(result.pushSent).toBeUndefined();
   });
 
   describe('getStatus', () => {
@@ -285,6 +305,54 @@ describe('IremboPayProvider', () => {
         paidAmount: 2000,
         balance: 3000,
         providerPaymentMethod: 'BK',
+      });
+    });
+  });
+
+  describe('resendPush', () => {
+    // A second invoice for the same purchase means two live prompts, and a
+    // payer who approves both has paid twice.
+    it('prompts again on the invoice that already exists, raising no new one', async () => {
+      const { provider, irembo } = build();
+
+      const result = await provider.resendPush('DON-abc12345-1', '0731234567', 'AIRTEL');
+
+      expect(irembo.getInvoice).toHaveBeenCalledWith('DON-abc12345-1');
+      expect(irembo.createInvoice).not.toHaveBeenCalled();
+      expect(irembo.initiateMomoPush).toHaveBeenCalledWith({
+        accountIdentifier: '0731234567',
+        paymentProvider: 'AIRTEL',
+        invoiceNumber: '880519183280',
+      });
+      expect(result).toMatchObject({ status: 'PENDING', sent: true });
+    });
+
+    // The first prompt was approved while the payer was asking for another.
+    it.each([
+      ['PAID', 'SUCCESSFUL'],
+      ['EXPIRED', 'FAILED'],
+    ] as const)('sends nothing for an invoice that is %s', async (paymentStatus, expected) => {
+      const getInvoice = jest.fn().mockResolvedValue({ ...INVOICE, paymentStatus });
+      const { provider, irembo } = build({ getInvoice });
+
+      const result = await provider.resendPush('DON-abc12345-1', '0781234567', 'MTN');
+
+      expect(irembo.initiateMomoPush).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ status: expected, sent: false });
+    });
+
+    it('reports a prompt the network refused as not sent, and the invoice as still open', async () => {
+      const initiateMomoPush = jest
+        .fn()
+        .mockRejectedValue(new IremboPayApiError('server error', 500, 'SERVER_ERROR'));
+      const { provider } = build({ initiateMomoPush });
+
+      const result = await provider.resendPush('DON-abc12345-1', '0781234567', 'MTN');
+
+      expect(result).toMatchObject({
+        status: 'PENDING',
+        sent: false,
+        responseCode: 'SERVER_ERROR',
       });
     });
   });
