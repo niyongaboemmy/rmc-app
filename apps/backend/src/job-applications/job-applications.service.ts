@@ -26,6 +26,7 @@ import {
   JobApplicationStatusAction,
 } from './dto/update-job-application-status.dto';
 import { RespondMoreInfoDto } from './dto/respond-more-info.dto';
+import { applyDateRange } from '../common/utils/date-range';
 
 // Statuses that count as an application still "in progress" for duplicate detection.
 const ACTIVE_STATUSES: JobApplicationStatus[] = [
@@ -291,12 +292,7 @@ export class JobApplicationsService {
       .take(limit);
 
     if (status) qb.andWhere('app.status = :status', { status });
-    if (dateFrom) qb.andWhere('app.createdAt >= :dateFrom', { dateFrom });
-    if (dateTo) {
-      const end = new Date(dateTo);
-      end.setDate(end.getDate() + 1); // inclusive end date
-      qb.andWhere('app.createdAt < :dateTo', { dateTo: end.toISOString() });
-    }
+    applyDateRange(qb, 'app.createdAt', { dateFrom, dateTo });
     if (search) {
       qb.andWhere(
         '(app.fullNames ILIKE :q OR app.phone ILIKE :q OR app.positionAppliedFor ILIKE :q OR app.trackingNumber ILIKE :q)',
@@ -315,12 +311,7 @@ export class JobApplicationsService {
    */
   async adminGetReports(filters: { dateFrom?: string; dateTo?: string } = {}) {
     const qb = this.applicationRepo.createQueryBuilder('app');
-    if (filters.dateFrom) qb.andWhere('app.createdAt >= :dateFrom', { dateFrom: filters.dateFrom });
-    if (filters.dateTo) {
-      const end = new Date(filters.dateTo);
-      end.setDate(end.getDate() + 1); // inclusive end date
-      qb.andWhere('app.createdAt < :dateTo', { dateTo: end.toISOString() });
-    }
+    applyDateRange(qb, 'app.createdAt', filters);
 
     const total = await qb.getCount();
 

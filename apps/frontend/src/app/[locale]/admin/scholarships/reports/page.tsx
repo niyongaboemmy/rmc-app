@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { BarChart2, Download, Loader2 } from 'lucide-react';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
 import { Permission } from '@/lib/permissions';
 import {
   scholarshipAdminApi,
@@ -11,7 +13,7 @@ import {
 } from '@/lib/scholarshipAdminApi';
 import type { ScholarshipProgram } from '@/lib/scholarshipApi';
 
-/** Geometry only, to sit level with the date inputs beside it. */
+/** Geometry only, to sit level with the date filter beside it. */
 const SELECT_TRIGGER = 'rounded-lg border-gray-300 px-3 py-2 text-sm';
 
 /** Pipeline order, so the breakdown reads as a journey rather than an alphabet. */
@@ -67,8 +69,9 @@ export default function AdminScholarshipReportsPage() {
 }
 
 function ReportsView() {
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  // All time until someone narrows it, as this page has always opened. `params`
+  // is the range as the API takes it, and only changes when the days do.
+  const { range, setRange, params } = useDateRange();
   const [programId, setProgramId] = useState('');
   const [programs, setPrograms] = useState<ScholarshipProgram[]>([]);
   const [stats, setStats] = useState<AdminScholarshipStats | null>(null);
@@ -87,8 +90,7 @@ function ReportsView() {
       setStats(
         await scholarshipAdminApi.getReports({
           programId: programId || undefined,
-          dateFrom: dateFrom || undefined,
-          dateTo: dateTo || undefined,
+          ...params,
         }),
       );
     } catch {
@@ -96,7 +98,7 @@ function ReportsView() {
     } finally {
       setLoading(false);
     }
-  }, [programId, dateFrom, dateTo]);
+  }, [programId, params]);
 
   useEffect(() => {
     void load();
@@ -126,15 +128,15 @@ function ReportsView() {
     try {
       const blob = await scholarshipAdminApi.exportCsv({
         programId: programId || undefined,
-        dateFrom: dateFrom || undefined,
-        dateTo: dateTo || undefined,
+        ...params,
       });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       // Range in the filename, so a downloaded file still says what it covers.
-      const range = dateFrom || dateTo ? `-${dateFrom || 'start'}_${dateTo || 'today'}` : '';
-      a.download = `scholarship-applications${range}.csv`;
+      const { dateFrom, dateTo } = params;
+      const suffix = dateFrom || dateTo ? `-${dateFrom || 'start'}_${dateTo || 'today'}` : '';
+      a.download = `scholarship-applications${suffix}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -159,22 +161,8 @@ function ReportsView() {
 
       <div className="flex flex-col gap-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:flex-row sm:items-end">
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-gray-600">From</label>
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rmc-green"
-          />
-        </div>
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-gray-600">To</label>
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rmc-green"
-          />
+          <p className="mb-1.5 text-xs font-medium text-gray-600">Period</p>
+          <DateRangeFilter value={range} onChange={setRange} />
         </div>
         <div>
           {/* Scopes the counts AND the export, so what is on screen and what is

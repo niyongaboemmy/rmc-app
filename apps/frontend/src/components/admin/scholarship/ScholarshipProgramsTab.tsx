@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Plus, X, RefreshCw, GraduationCap, LayoutGrid } from 'lucide-react';
@@ -11,6 +11,7 @@ import {
   scholarshipAdminApi, type CreateScholarshipProgramPayload,
 } from '@/lib/scholarshipAdminApi';
 import { cn } from '@/lib/utils';
+import { isInRange, type DateRange } from '@/lib/dateRange';
 import { ConfirmModal, ModalPortal } from '@/components/ui/Modal';
 import { RichTextEditor } from '@/components/ui/RichTextEditor';
 import { ContentKeys, getSiteContent, SCHOLARSHIP_SERVICE_DEFAULT } from '@/lib/content-api';
@@ -461,7 +462,21 @@ function ProgramModal({
 
 // ── Programs tab ─────────────────────────────────────────────────────────────
 
-export function ScholarshipProgramsTab({ canManage }: { canManage: boolean }) {
+export function ScholarshipProgramsTab({
+  canManage,
+  dateRange,
+  toolbar,
+}: {
+  canManage: boolean;
+  /** Narrows the list to the scholarships created in this range. All of them when left out. */
+  dateRange?: DateRange;
+  /**
+   * Filters shown on the row that holds "New Program". The page owns the date
+   * filter — it keeps the range in the address bar — and hands the control in
+   * here, so it sits with the list it narrows.
+   */
+  toolbar?: ReactNode;
+}) {
   const levels = useLevels();
   const { locale } = useParams<{ locale: string }>();
   const [programs, setPrograms] = useState<ScholarshipProgram[]>([]);
@@ -481,6 +496,13 @@ export function ScholarshipProgramsTab({ canManage }: { canManage: boolean }) {
   }, []);
 
   useEffect(() => { fetchPrograms(); }, [fetchPrograms]);
+
+  // Every scholarship is already loaded, so the range is applied here rather
+  // than sent to the API.
+  const visible = useMemo(
+    () => (dateRange ? programs.filter((p) => isInRange(p.createdAt, dateRange)) : programs),
+    [programs, dateRange],
+  );
 
   const [actionError, setActionError] = useState('');
   /**
@@ -563,14 +585,17 @@ export function ScholarshipProgramsTab({ canManage }: { canManage: boolean }) {
           {actionError}
         </p>
       )}
-      {canManage && (
-        <div className="flex justify-end">
-          <button
-            onClick={() => setCreating(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-rmc-green hover:bg-rmc-green-dark text-white text-sm font-medium transition-colors"
-          >
-            <Plus className="w-4 h-4" /> New Program
-          </button>
+      {(toolbar || canManage) && (
+        <div className="flex flex-wrap items-center gap-3">
+          {toolbar}
+          {canManage && (
+            <button
+              onClick={() => setCreating(true)}
+              className="ms-auto inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-rmc-green hover:bg-rmc-green-dark text-white text-sm font-medium transition-colors"
+            >
+              <Plus className="w-4 h-4" /> New Program
+            </button>
+          )}
         </div>
       )}
 
@@ -579,10 +604,14 @@ export function ScholarshipProgramsTab({ canManage }: { canManage: boolean }) {
           <div className="flex items-center justify-center py-20">
             <RefreshCw className="w-6 h-6 text-rmc-green animate-spin" />
           </div>
-        ) : programs.length === 0 ? (
+        ) : visible.length === 0 ? (
           <div className="text-center py-16">
             <GraduationCap className="w-10 h-10 text-gray-300 mx-auto mb-3" />
-            <p className="text-gray-500 font-medium">No scholarship programs yet</p>
+            <p className="text-gray-500 font-medium">
+              {programs.length === 0
+                ? 'No scholarship programs yet'
+                : 'No scholarship programs were created in this date range'}
+            </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -597,7 +626,7 @@ export function ScholarshipProgramsTab({ canManage }: { canManage: boolean }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {programs.map((p) => (
+                {visible.map((p) => (
                   <tr key={p.id} className="hover:bg-rmc-green-light/30 transition-colors">
                     <td className="px-5 py-4">
                       <p className="font-medium text-gray-900">{p.title}</p>

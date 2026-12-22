@@ -56,6 +56,9 @@ export async function submitContactMessage(input: ContactMessageInput): Promise<
 export interface InboxListParams {
   status?: ContactMessageStatus | 'all';
   search?: string;
+  /** Received on or after / on or before this day (YYYY-MM-DD), both included. */
+  dateFrom?: string;
+  dateTo?: string;
   page?: number;
   limit?: number;
 }
@@ -66,8 +69,9 @@ export const inboxApi = {
     const res = await apiClient.get('/admin/contact-messages', { params });
     return res.data.data ?? res.data;
   },
-  counts: async (): Promise<ContactCounts> => {
-    const res = await apiClient.get('/admin/contact-messages/counts');
+  /** Counts per status. With no range: every message (what the sidebar badge shows). */
+  counts: async (range?: { dateFrom?: string; dateTo?: string }): Promise<ContactCounts> => {
+    const res = await apiClient.get('/admin/contact-messages/counts', { params: range });
     return res.data.data ?? res.data;
   },
   updateStatus: async (id: string, status: ContactMessageStatus): Promise<ContactMessage> => {

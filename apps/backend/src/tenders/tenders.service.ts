@@ -37,6 +37,7 @@ import { EmailService } from '../integrations/email/email.service';
 import { Announcement } from '../public/entities/announcement.entity';
 import { User } from '../users/entities/user.entity';
 import { toCsv } from '../common/csv.util';
+import { applyDateRange } from '../common/utils/date-range';
 
 /**
  * Statuses that count as a live bid. A withdrawn or rejected bid frees the
@@ -662,12 +663,7 @@ export class TendersService {
 
     if (status) qb.andWhere('app.status = :status', { status });
     if (tenderId) qb.andWhere('app.tenderId = :tenderId', { tenderId });
-    if (dateFrom) qb.andWhere('app.createdAt >= :dateFrom', { dateFrom });
-    if (dateTo) {
-      const end = new Date(dateTo);
-      end.setDate(end.getDate() + 1); // inclusive end date
-      qb.andWhere('app.createdAt < :dateTo', { dateTo: end.toISOString() });
-    }
+    applyDateRange(qb, 'app.createdAt', { dateFrom, dateTo });
     if (search) {
       qb.andWhere(
         '(app.companyName ILIKE :q OR app.applicationNumber ILIKE :q OR app.companyTin ILIKE :q OR app.phone ILIKE :q)',
@@ -906,12 +902,7 @@ export class TendersService {
 
   async adminGetReports(filters: { dateFrom?: string; dateTo?: string } = {}) {
     const qb = this.appRepo.createQueryBuilder('app');
-    if (filters.dateFrom) qb.andWhere('app.createdAt >= :dateFrom', { dateFrom: filters.dateFrom });
-    if (filters.dateTo) {
-      const end = new Date(filters.dateTo);
-      end.setDate(end.getDate() + 1);
-      qb.andWhere('app.createdAt < :dateTo', { dateTo: end.toISOString() });
-    }
+    applyDateRange(qb, 'app.createdAt', filters);
 
     const total = await qb.getCount();
 

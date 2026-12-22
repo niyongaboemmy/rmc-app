@@ -7,7 +7,7 @@ import { useParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
   HandCoins, Search, RefreshCw, TrendingUp, Wallet, Clock, Receipt,
-  Plus, Pencil, Trash2, RotateCcw, X, Download, Trophy, Layers, CheckCircle2, CalendarRange, Sparkles, ChevronDown, Upload,
+  Plus, Pencil, Trash2, RotateCcw, X, Download, Trophy, Layers, CheckCircle2, Sparkles, ChevronDown, Upload,
   LayoutDashboard, Heart, History, ChevronRight, Building2, MapPin, ArrowUpRight,
   ArrowUp, ArrowDown, ArrowUpDown, Activity, Loader2,
 } from 'lucide-react';
@@ -27,6 +27,9 @@ import { NIYYAH, METHODS } from '@/components/donate/donateData';
 import { CategoriesTab } from '@/components/admin/donations/CategoriesTab';
 import { ConfirmModal } from '@/components/ui/Modal';
 import { NotifySubscribersButton } from '@/components/admin/NotifySubscribersButton';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isInRange } from '@/lib/dateRange';
 import { donationCategoriesApi, type AdminCategory } from '@/lib/donationCategoriesApi';
 import { formatMoney, fundedPercent } from '@/components/activities/data';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
@@ -42,14 +45,13 @@ type HistSort = 'date' | 'amount' | 'payer' | 'status' | 'source';
 
 const HISTORY_PAGE_SIZE = 15;
 
+/* The transactions table's own filters. The period is page-wide — see `useDateRange` below. */
 interface Filters {
-  dateFrom: string;
-  dateTo: string;
   campaignId: string;
   status: string;
   search: string;
 }
-const EMPTY_FILTERS: Filters = { dateFrom: '', dateTo: '', campaignId: '', status: '', search: '' };
+const EMPTY_FILTERS: Filters = { campaignId: '', status: '', search: '' };
 
 /* Client-side refinements derived from the donation message (stable meta keys). */
 interface MetaFilters {
@@ -59,7 +61,6 @@ interface MetaFilters {
 }
 const EMPTY_META: MetaFilters = { category: '', niyyah: '', method: '' };
 
-const PRESET_KEYS = ['all', 'today', '7d', '30d', 'month', 'year'] as const;
 const STATUS_KEYS = ['', 'completed', 'pending', 'failed', 'refunded'] as const;
 /** Localized title for an admin-managed category, falling back to EN then the key. */
 const categoryTitle = (c: AdminCategory, locale: string) =>
@@ -80,20 +81,6 @@ const PAY_LABEL: Record<string, string> = {
   paid: 'Paid', completed: 'Completed', processing: 'Processing', pending: 'Pending',
   pending_cash: 'Cash Pending', unpaid: 'Unpaid', failed: 'Failed', refunded: 'Refunded',
 };
-
-function presetRange(key: string): { dateFrom: string; dateTo: string } {
-  const today = new Date();
-  const fmt = (dt: Date) => dt.toISOString().slice(0, 10);
-  const to = fmt(today);
-  switch (key) {
-    case 'today': return { dateFrom: fmt(today), dateTo: to };
-    case '7d': { const d = new Date(today); d.setDate(d.getDate() - 6); return { dateFrom: fmt(d), dateTo: to }; }
-    case '30d': { const d = new Date(today); d.setDate(d.getDate() - 29); return { dateFrom: fmt(d), dateTo: to }; }
-    case 'month': return { dateFrom: fmt(new Date(today.getFullYear(), today.getMonth(), 1)), dateTo: to };
-    case 'year': return { dateFrom: fmt(new Date(today.getFullYear(), 0, 1)), dateTo: to };
-    default: return { dateFrom: '', dateTo: '' };
-  }
-}
 
 /** Short, stable transaction reference derived from the donation id. */
 function txnRef(id: string): string {
@@ -164,6 +151,9 @@ function FinanceAdmin() {
 
   const [section, setSection] = useState<Section>('overview');
   const [donTab, setDonTab] = useState<DonationsTab>('transactions');
+  // One period for the whole page: the figures, the lists and the exports of
+  // every section follow it. `period` is what the API takes (`dateFrom`/`dateTo`).
+  const { range, setRange, params: period } = useDateRange();
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [metaFilters, setMetaFilters] = useState<MetaFilters>(EMPTY_META);
   const [exporting, setExporting] = useState(false);
@@ -195,8 +185,6 @@ function FinanceAdmin() {
   const [marrSearch, setMarrSearch] = useState('');
   const [marrPay, setMarrPay] = useState('');
   const [marrStatus, setMarrStatus] = useState('');
-  const [marrFrom, setMarrFrom] = useState('');
-  const [marrTo, setMarrTo] = useState('');
   const [marrSort, setMarrSort] = useState<MarriageSort>('date');
   const [marrOrder, setMarrOrder] = useState<SortOrder>('DESC');
 
@@ -210,6 +198,22 @@ function FinanceAdmin() {
   const [histPage, setHistPage] = useState(1);
   const [histSort, setHistSort] = useState<HistSort>('date');
   const [histOrder, setHistOrder] = useState<SortOrder>('DESC');
+  // Counts ledger loads, so an answer for a period since changed is dropped.
+  const histRequest = useRef(0);
+
+  // A new period is a new result set: every list goes back to its first page and
+  // the ledger is loaded again. Done while rendering rather than in an effect, so
+  // the lists are fetched once — for the new period *and* page 1 — however the
+  // period changed (the control, or Back/Forward).
+  const periodKey = `${range.from ?? ''}|${range.to ?? ''}`;
+  const [shownPeriodKey, setShownPeriodKey] = useState(periodKey);
+  if (shownPeriodKey !== periodKey) {
+    setShownPeriodKey(periodKey);
+    setPage(1);
+    setMarrPage(1);
+    setHistPage(1);
+    setHistLoaded(false);
+  }
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [campaignModal, setCampaignModal] = useState<{ open: boolean; campaign: CampaignWithStats | null }>({ open: false, campaign: null });
@@ -221,8 +225,7 @@ function FinanceAdmin() {
     setLoading(true);
     try {
       const res = await donationsApi.admin.list({
-        dateFrom: filters.dateFrom || undefined,
-        dateTo: filters.dateTo || undefined,
+        ...period,
         campaignId: filters.campaignId || undefined,
         status: filters.status || undefined,
         search: filters.search || undefined,
@@ -240,7 +243,7 @@ function FinanceAdmin() {
     } finally {
       setLoading(false);
     }
-  }, [filters, page, sort, order]);
+  }, [filters, period, page, sort, order]);
 
   /** Latest transactions for the overview — unfiltered, polled in realtime. */
   const fetchRecent = useCallback(async () => {
@@ -250,6 +253,7 @@ function FinanceAdmin() {
     } catch { /* ignore */ }
   }, []);
 
+  /** Always the last 30 days: the endpoint takes a day count, not a period. */
   const fetchDaily = useCallback(async () => {
     try {
       const res = await donationsApi.admin.getDaily(30, 'RWF');
@@ -260,14 +264,13 @@ function FinanceAdmin() {
   const fetchStats = useCallback(async () => {
     try {
       const s = await donationsApi.admin.getStats({
-        dateFrom: filters.dateFrom || undefined,
-        dateTo: filters.dateTo || undefined,
+        ...period,
         campaignId: filters.campaignId || undefined,
         status: filters.status || undefined,
       });
       setStats(s);
     } catch { /* ignore */ }
-  }, [filters]);
+  }, [filters, period]);
 
   const fetchCampaigns = useCallback(async () => {
     try {
@@ -288,9 +291,9 @@ function FinanceAdmin() {
   const fetchMarriageStats = useCallback(async () => {
     if (!canViewMarriage) return;
     try {
-      setMarriageStats(await marriageApi.admin.getStats());
+      setMarriageStats(await marriageApi.admin.getStats(period));
     } catch { /* ignore */ }
-  }, [canViewMarriage]);
+  }, [canViewMarriage, period]);
 
   const fetchMarriage = useCallback(async () => {
     if (!canViewMarriage) return;
@@ -300,8 +303,7 @@ function FinanceAdmin() {
         search: marrSearch || undefined,
         paymentStatus: marrPay || undefined,
         status: marrStatus || undefined,
-        dateFrom: marrFrom || undefined,
-        dateTo: marrTo || undefined,
+        ...period,
         sort: marrSort,
         order: marrOrder,
         page: marrPage,
@@ -316,24 +318,40 @@ function FinanceAdmin() {
     } finally {
       setMarrLoading(false);
     }
-  }, [canViewMarriage, marrSearch, marrPay, marrStatus, marrFrom, marrTo, marrSort, marrOrder, marrPage]);
+  }, [canViewMarriage, marrSearch, marrPay, marrStatus, period, marrSort, marrOrder, marrPage]);
 
+  /**
+   * The ledger holds the 50 most recent rows of each source, and the period is
+   * cut on them in the browser (see `ledger`). The period is also sent to the
+   * server where it can be, so that those 50 are the latest *of the period*
+   * rather than the latest overall — otherwise an older period would come up
+   * empty just because 50 newer payments exist.
+   */
   const fetchHistory = useCallback(async () => {
+    const request = ++histRequest.current;
     setHistLoading(true);
     try {
       const [don, marr] = await Promise.all([
-        donationsApi.admin.list({ page: 1, limit: 50 }),
-        canViewMarriage ? marriageApi.admin.list({ page: 1, limit: 50 }) : Promise.resolve({ items: [] as MarriageApplication[] }),
+        // Donations are dated by `donatedAt`, which is what this endpoint filters on.
+        donationsApi.admin.list({ ...period, page: 1, limit: 50 }),
+        // A marriage payment is dated by when the application last changed, but
+        // the endpoint filters on when it was created. An application created
+        // after the period ended cannot have been paid in it, so that end is
+        // safe to send; the start is not (created earlier, paid in the period).
+        canViewMarriage
+          ? marriageApi.admin.list({ dateTo: period.dateTo, page: 1, limit: 50 })
+          : Promise.resolve({ items: [] as MarriageApplication[] }),
       ]);
+      if (request !== histRequest.current) return;
       setHistDon(don.items);
       setHistMarr((marr.items ?? []).filter((a) => Number(a.amountPaid) > 0 || a.paymentStatus === 'processing'));
       setHistLoaded(true);
     } catch (err) {
       console.error(err);
     } finally {
-      setHistLoading(false);
+      if (request === histRequest.current) setHistLoading(false);
     }
-  }, [canViewMarriage]);
+  }, [canViewMarriage, period]);
 
   useEffect(() => { fetchDonations(); }, [fetchDonations]);
   useEffect(() => { fetchStats(); }, [fetchStats]);
@@ -374,14 +392,6 @@ function FinanceAdmin() {
   };
 
   const patch = (p: Partial<Filters>) => { setFilters((f) => ({ ...f, ...p })); setPage(1); };
-  const applyPreset = (key: string) => { setFilters((f) => ({ ...f, ...presetRange(key) })); setPage(1); };
-  const activePreset = useMemo(
-    () => PRESET_KEYS.find((k) => {
-      const r = presetRange(k);
-      return r.dateFrom === filters.dateFrom && r.dateTo === filters.dateTo;
-    }),
-    [filters.dateFrom, filters.dateTo],
-  );
   const metaActive = !!(metaFilters.category || metaFilters.niyyah || metaFilters.method);
   const hasActiveFilters = useMemo(
     () => Object.values(filters).some(Boolean) || metaActive,
@@ -444,7 +454,8 @@ function FinanceAdmin() {
       status: a.paymentStatus,
       date: a.updatedAt ?? a.createdAt,
     }));
-    let all = [...fromDonations, ...fromMarriage];
+    // Cut on the date the row is listed under — the same one the export filters on.
+    let all = [...fromDonations, ...fromMarriage].filter((e) => isInRange(e.date, range));
     if (histSource) all = all.filter((e) => e.source === histSource);
     if (histSearch.trim()) {
       const q = histSearch.trim().toLowerCase();
@@ -463,7 +474,7 @@ function FinanceAdmin() {
       return cmp * dir;
     });
     return all;
-  }, [histDon, histMarr, histSource, histSearch, histSort, histOrder, t, td, methodLabel]);
+  }, [histDon, histMarr, range, histSource, histSearch, histSort, histOrder, t, td, methodLabel]);
 
   // Paginate the (already filtered + sorted) ledger client-side.
   const histPages = Math.max(1, Math.ceil(ledger.length / HISTORY_PAGE_SIZE));
@@ -499,9 +510,9 @@ function FinanceAdmin() {
     setExporting(true);
     try {
       if (section === 'history') {
-        await donationsApi.admin.exportPaymentsXlsx({ source: histSource, search: histSearch });
+        await donationsApi.admin.exportPaymentsXlsx({ source: histSource, search: histSearch, ...period });
       } else {
-        await donationsApi.admin.exportXlsx({ ...filters, ...metaFilters });
+        await donationsApi.admin.exportXlsx({ ...filters, ...metaFilters, ...period });
       }
     } catch (err) {
       console.error(err);
@@ -558,11 +569,15 @@ function FinanceAdmin() {
         <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 ring-1 ring-red-100">{exportError}</p>
       )}
 
-      {/* Submenu */}
-      <div className="flex items-center gap-1 overflow-x-auto border-b border-gray-100">
-        {SECTIONS.filter((s) => !s.hidden).map((s) => (
-          <SubNavItem key={s.key} active={section === s.key} onClick={() => setSection(s.key)} icon={s.icon} label={s.label} />
-        ))}
+      {/* Submenu, and the period every section under it is scoped to. The control
+          sits beside the scrolling tab strip, not inside it, so its menu is not clipped. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <div className="flex min-w-0 flex-auto items-center gap-1 overflow-x-auto border-b border-gray-100">
+          {SECTIONS.filter((s) => !s.hidden).map((s) => (
+            <SubNavItem key={s.key} active={section === s.key} onClick={() => setSection(s.key)} icon={s.icon} label={s.label} />
+          ))}
+        </div>
+        <DateRangeFilter value={range} onChange={setRange} align="end" label={t('period')} className="ms-auto" />
       </div>
 
       {/* ── Overview ─────────────────────────────────────────────────── */}
@@ -668,7 +683,7 @@ function FinanceAdmin() {
       {/* ── Donations ────────────────────────────────────────────────── */}
       {section === 'donations' && (
         <div className="space-y-6">
-          {/* Donation stats (respond to the filters below) */}
+          {/* Donation stats (respond to the period and to the filters below) */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard icon={<Wallet className="w-5 h-5" />} color="text-rmc-green bg-rmc-green/10" label={t('stat.totalReceived')} value={formatCurrency('RWF', rwf?.received ?? 0)} />
             <StatCard icon={<Receipt className="w-5 h-5" />} color="text-blue-600 bg-blue-50" label={t('stat.totalDonations')} value={String(stats?.count ?? 0)} />
@@ -687,26 +702,8 @@ function FinanceAdmin() {
             <>
               {/* Filters */}
               <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
-                {/* Quick time-range presets */}
-                <div className="mb-3 flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400 mr-1">
-                    <CalendarRange className="w-3.5 h-3.5" /> {t('period')}
-                  </span>
-                  {PRESET_KEYS.map((k) => (
-                    <button
-                      key={k}
-                      onClick={() => applyPreset(k)}
-                      className={cn(
-                        'rounded-full px-3 py-1 text-xs font-medium border transition-colors',
-                        activePreset === k ? 'bg-rmc-green text-white border-rmc-green' : 'bg-white text-gray-600 border-gray-200 hover:border-rmc-green/40 hover:text-rmc-green',
-                      )}
-                    >
-                      {t(`preset.${k}`)}
-                    </button>
-                  ))}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                  <div className="relative lg:col-span-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="relative sm:col-span-2">
                     <Search className="absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input
                       type="text"
@@ -736,11 +733,6 @@ function FinanceAdmin() {
                     }))}
                     triggerClassName="px-3 py-2.5 rounded-xl text-sm"
                   />
-                  <div className="flex items-center gap-2">
-                    <input type="date" value={filters.dateFrom} onChange={(e) => patch({ dateFrom: e.target.value })} className="w-full min-w-0 px-2.5 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-rmc-green text-gray-600" aria-label={t('fromDate')} />
-                    <span className="text-gray-300 text-xs">→</span>
-                    <input type="date" value={filters.dateTo} onChange={(e) => patch({ dateTo: e.target.value })} className="w-full min-w-0 px-2.5 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-rmc-green text-gray-600" aria-label={t('toDate')} />
-                  </div>
                 </div>
                 {/* Cause / intention / method (client-side) */}
                 <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -945,8 +937,8 @@ function FinanceAdmin() {
 
           {/* Filters */}
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-              <div className="relative lg:col-span-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="relative sm:col-span-2">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                 <input
                   type="text"
@@ -984,15 +976,10 @@ function FinanceAdmin() {
                 ]}
                 triggerClassName="px-4 py-2.5 rounded-lg text-sm focus:ring-rmc-green"
               />
-              <div className="flex items-center gap-2">
-                <input type="date" value={marrFrom} onChange={(e) => { setMarrFrom(e.target.value); setMarrPage(1); }} className="w-full min-w-0 px-2.5 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-rmc-green text-gray-600" aria-label="From date" />
-                <span className="text-gray-300 text-xs">→</span>
-                <input type="date" value={marrTo} onChange={(e) => { setMarrTo(e.target.value); setMarrPage(1); }} className="w-full min-w-0 px-2.5 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-rmc-green text-gray-600" aria-label="To date" />
-              </div>
             </div>
-            {(marrSearch || marrStatus || marrPay || marrFrom || marrTo) && (
+            {(marrSearch || marrStatus || marrPay) && (
               <button
-                onClick={() => { setMarrSearch(''); setMarrStatus(''); setMarrPay(''); setMarrFrom(''); setMarrTo(''); setMarrPage(1); }}
+                onClick={() => { setMarrSearch(''); setMarrStatus(''); setMarrPay(''); setMarrPage(1); }}
                 className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-rmc-green transition-colors"
               >
                 <X className="w-3.5 h-3.5" /> Clear filters

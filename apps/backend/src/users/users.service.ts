@@ -6,6 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import { User } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto, AssignRoleDto } from './dto/update-user.dto';
+import { applyDateRange } from '../common/utils/date-range';
 
 export interface UserListQuery {
   page?: number;
@@ -13,6 +14,9 @@ export interface UserListQuery {
   search?: string;
   role?: string;
   status?: string;
+  /** Account created on or after / on or before this day, both included. */
+  dateFrom?: string;
+  dateTo?: string;
 }
 
 @Injectable()
@@ -64,6 +68,7 @@ export class UsersService {
     }
     if (query.role) qb.andWhere('user.role = :role', { role: query.role });
     if (query.status) qb.andWhere('user.status = :status', { status: query.status });
+    applyDateRange(qb, 'user.createdAt', query);
 
     const [users, total] = await qb
       .orderBy('user.createdAt', 'DESC')

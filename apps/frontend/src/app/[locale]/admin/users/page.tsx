@@ -18,6 +18,8 @@ import { StatusBadge } from '@/components/ui/Badge';
 import { PageSpinner } from '@/components/ui/Spinner';
 import { ConfirmModal, Modal, ModalHeader, ModalBody, ModalFooter, ModalTitle, ModalDescription } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
 
 interface Role {
   id: string;
@@ -319,6 +321,8 @@ function UsersPageContent() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  // Filters on the day the account was created.
+  const { range, setRange, params: dateParams } = useDateRange();
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [assignModal, setAssignModal] = useState<UserRow | null>(null);
@@ -333,7 +337,7 @@ function UsersPageContent() {
     try {
       const [usersRes, rolesRes] = await Promise.all([
         apiClient.get<{ success: boolean; data: { users: UserRow[]; total: number } }>('/users', {
-          params: { page, limit, search: search || undefined, status: statusFilter || undefined },
+          params: { page, limit, search: search || undefined, status: statusFilter || undefined, ...dateParams },
         }),
         apiClient.get<{ success: boolean; data: Role[] }>('/roles'),
       ]);
@@ -345,7 +349,7 @@ function UsersPageContent() {
     } finally {
       setIsLoading(false);
     }
-  }, [page, search, statusFilter]);
+  }, [page, search, statusFilter, dateParams]);
 
   useEffect(() => { void loadData(); }, [loadData]);
 
@@ -380,8 +384,8 @@ function UsersPageContent() {
       {error && <Alert variant="error" message={error} className="mb-4" />}
 
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 mb-4">
-        <div className="flex flex-col sm:flex-row gap-3 items-center">
-          <div className="flex-1 w-full">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 items-center">
+          <div className="flex-1 w-full sm:min-w-[12rem]">
             <Input
               placeholder="Search by name, email or phone…"
               value={search}
@@ -411,6 +415,13 @@ function UsersPageContent() {
               </button>
             )}
           </div>
+          {/* Kept on the row's end edge at every width, so its menu (aligned to that edge) never overflows. */}
+          <DateRangeFilter
+            value={range}
+            onChange={(r) => { setRange(r); setPage(1); }}
+            align="end"
+            className="self-end sm:ms-auto sm:self-auto"
+          />
         </div>
         {(search || statusFilter) && (
           <div className="flex items-center gap-2 mt-3 pt-3 border-t border-gray-100">

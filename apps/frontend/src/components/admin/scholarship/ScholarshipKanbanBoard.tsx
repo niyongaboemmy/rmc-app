@@ -39,6 +39,13 @@ interface Props {
   /** Board is always scoped to ONE scholarship — a mixed board compares applicants
    *  competing for different awards, which is not a decision anyone makes. */
   programId: string;
+  /**
+   * The page's date range, as YYYY-MM-DD days (both included), sent with the
+   * board's request so it shows the applications the list beside it shows.
+   * Left out, the board shows every application to the scholarship.
+   */
+  dateFrom?: string;
+  dateTo?: string;
   canApprove: boolean;
   onTotalChange?: (total: number) => void;
 }
@@ -56,7 +63,14 @@ interface Props {
  * is the accessible path too: a drag handle is not keyboard-operable, a button
  * is. Same reasoning as TenderKanbanBoard.
  */
-export function ScholarshipKanbanBoard({ locale, programId, canApprove, onTotalChange }: Props) {
+export function ScholarshipKanbanBoard({
+  locale,
+  programId,
+  dateFrom,
+  dateTo,
+  canApprove,
+  onTotalChange,
+}: Props) {
   const { success, error: toastError } = useToast();
 
   const [board, setBoard] = useState<BoardState>(emptyBoard);
@@ -75,7 +89,13 @@ export function ScholarshipKanbanBoard({ locale, programId, canApprove, onTotalC
     try {
       // One page big enough to hold a whole call. The board is a pipeline view;
       // paginating it would hide the very cards a reviewer is looking for.
-      const result = await scholarshipAdminApi.list({ programId, page: 1, limit: 200 });
+      const result = await scholarshipAdminApi.list({
+        programId,
+        dateFrom,
+        dateTo,
+        page: 1,
+        limit: 200,
+      });
       const next = emptyBoard();
       for (const app of result.items) {
         (next[app.status] ??= []).push(app);
@@ -86,7 +106,7 @@ export function ScholarshipKanbanBoard({ locale, programId, canApprove, onTotalC
     } finally {
       setLoading(false);
     }
-  }, [programId, toastError]);
+  }, [programId, dateFrom, dateTo, toastError]);
 
   useEffect(() => { void load(); }, [load]);
 

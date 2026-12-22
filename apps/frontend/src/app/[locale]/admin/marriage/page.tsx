@@ -12,6 +12,8 @@ import { marriageApi, MarriageApplication, MarriageApplicationStatus, STATUS_COL
 import { cn } from '@/lib/utils';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Permission } from '@/lib/permissions';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
 
 const STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: '', label: 'All statuses' },
@@ -87,6 +89,8 @@ function AdminMarriageContent() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [paymentFilter, setPaymentFilter] = useState('');
+  // One range for the whole page: the list and the stat cards above it.
+  const { range, setRange, params } = useDateRange();
 
   const fetchApps = useCallback(async () => {
     setLoading(true);
@@ -95,6 +99,7 @@ function AdminMarriageContent() {
         search: search || undefined,
         status: statusFilter || undefined,
         paymentStatus: paymentFilter || undefined,
+        ...params,
         page,
         limit: 20,
       });
@@ -106,14 +111,14 @@ function AdminMarriageContent() {
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, paymentFilter, page]);
+  }, [search, statusFilter, paymentFilter, params, page]);
 
   const fetchStats = useCallback(async () => {
     try {
-      const s = await marriageApi.admin.getStats();
+      const s = await marriageApi.admin.getStats(params);
       setStats(s);
     } catch { /* ignore if no permission */ }
-  }, []);
+  }, [params]);
 
   useEffect(() => { fetchApps(); }, [fetchApps]);
   useEffect(() => { fetchStats(); }, [fetchStats]);
@@ -163,8 +168,8 @@ function AdminMarriageContent() {
 
       {/* Filters */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="flex-1 relative">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3">
+          <div className="flex-1 relative sm:min-w-[12rem]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input
               type="text"
@@ -192,6 +197,13 @@ function AdminMarriageContent() {
             <option value="processing">Processing</option>
             <option value="paid">Paid</option>
           </select>
+          {/* Kept on the row's end edge at every width, so its menu (aligned to that edge) never overflows. */}
+          <DateRangeFilter
+            value={range}
+            onChange={(r) => { setRange(r); setPage(1); }}
+            align="end"
+            className="self-end sm:ms-auto sm:self-center"
+          />
         </div>
       </div>
 

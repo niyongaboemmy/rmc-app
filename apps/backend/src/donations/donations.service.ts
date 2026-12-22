@@ -22,6 +22,7 @@ import { DonationSmsTemplates } from './donation-sms-templates';
 import { parseDonationMeta } from './donation-meta';
 import { isOnlineDonationMethod, normalizeDonationMethod } from './donation-payment-method';
 import { toXlsxBuffer, formatDateTime } from '../common/utils/xlsx';
+import { applyDateRange } from '../common/utils/date-range';
 
 export interface DonationFilters {
   dateFrom?: string;
@@ -639,14 +640,7 @@ export class DonationsService {
     qb: SelectQueryBuilder<Donation>,
     filters: DonationFilters,
   ): SelectQueryBuilder<Donation> {
-    if (filters.dateFrom) {
-      qb.andWhere('donation.donatedAt >= :dateFrom', { dateFrom: filters.dateFrom });
-    }
-    if (filters.dateTo) {
-      const end = new Date(filters.dateTo);
-      end.setDate(end.getDate() + 1); // make the end date inclusive
-      qb.andWhere('donation.donatedAt < :dateTo', { dateTo: end.toISOString() });
-    }
+    applyDateRange(qb, 'donation.donatedAt', filters);
     if (filters.campaignId) {
       if (filters.campaignId === 'general') {
         qb.andWhere('donation.campaignId IS NULL');

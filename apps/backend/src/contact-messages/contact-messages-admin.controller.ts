@@ -16,6 +16,8 @@ export class ContactMessagesAdminController {
   @ApiOperation({ summary: 'List contact messages (filter by status / search)' })
   @ApiQuery({ name: 'status', required: false })
   @ApiQuery({ name: 'search', required: false })
+  @ApiQuery({ name: 'dateFrom', required: false })
+  @ApiQuery({ name: 'dateTo', required: false })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   findAll(
@@ -23,10 +25,14 @@ export class ContactMessagesAdminController {
     @Query('search') search?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
   ) {
     return this.service.adminFindAll({
       status,
       search,
+      dateFrom,
+      dateTo,
       page: page ? parseInt(page, 10) : 1,
       limit: limit ? parseInt(limit, 10) : 20,
     });
@@ -35,8 +41,10 @@ export class ContactMessagesAdminController {
   @Get('counts')
   @Permissions(Permission.CONTACT_MESSAGES_VIEW)
   @ApiOperation({ summary: 'Message counts per status (all / unread / read / archived)' })
-  counts() {
-    return this.service.adminCounts();
+  @ApiQuery({ name: 'dateFrom', required: false })
+  @ApiQuery({ name: 'dateTo', required: false })
+  counts(@Query('dateFrom') dateFrom?: string, @Query('dateTo') dateTo?: string) {
+    return this.service.adminCounts({ dateFrom, dateTo });
   }
 
   @Patch(':id')

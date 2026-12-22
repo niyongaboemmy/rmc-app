@@ -105,6 +105,13 @@ export interface TenderKanbanBoardProps {
    */
   tenderId: string;
   search: string;
+  /**
+   * The page's date range, as YYYY-MM-DD days (both included). Every column is
+   * read under it, so the cards and the column counts cover the same bids as the
+   * table view. Left out, the board shows every bid.
+   */
+  dateFrom?: string;
+  dateTo?: string;
   /** TENDER_EVALUATE — without it the board is read-only: no dragging, no move menu. */
   canEvaluate: boolean;
   /** Reports the summed column totals so the page header can show one number. */
@@ -127,6 +134,8 @@ export function TenderKanbanBoard({
   locale,
   tenderId,
   search,
+  dateFrom,
+  dateTo,
   canEvaluate,
   onTotalChange,
 }: TenderKanbanBoardProps) {
@@ -171,6 +180,8 @@ export function TenderKanbanBoard({
           const result = await tenderApplicationAdminApi.list({
             tenderId,
             search: search || undefined,
+            dateFrom,
+            dateTo,
             status: col.status,
             page: 1,
             limit: COLUMN_PAGE_SIZE,
@@ -187,7 +198,7 @@ export function TenderKanbanBoard({
 
     if (token !== requestRef.current) return; // a newer filter change already won
     setBoard(Object.fromEntries(entries) as BoardState);
-  }, [tenderId, search]);
+  }, [tenderId, search, dateFrom, dateTo]);
 
   // Debounced so typing in the search box doesn't fire seven requests a keystroke.
   useEffect(() => {
@@ -213,6 +224,8 @@ export function TenderKanbanBoard({
       const result = await tenderApplicationAdminApi.list({
         tenderId,
         search: search || undefined,
+        dateFrom,
+        dateTo,
         status,
         page: 1,
         limit: nextLimit,

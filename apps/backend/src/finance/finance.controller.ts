@@ -32,15 +32,21 @@ export class FinanceController {
   @ApiOperation({ summary: 'Export the payment history ledger as an .xlsx report' })
   @ApiQuery({ name: 'source', required: false, enum: ['donation', 'marriage'] })
   @ApiQuery({ name: 'search', required: false })
+  @ApiQuery({ name: 'dateFrom', required: false })
+  @ApiQuery({ name: 'dateTo', required: false })
   async exportPayments(
     @CurrentUser() user: Principal,
     @Res() res: Response,
     @Query('source') source?: 'donation' | 'marriage',
     @Query('search') search?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
   ): Promise<void> {
     const buffer = await this.service.exportPaymentsXlsx({
       source,
       search,
+      dateFrom,
+      dateTo,
       includeMarriage: canViewMarriage(user),
     });
     sendXlsx(res, buffer, 'payment-history');

@@ -16,6 +16,8 @@ import { cn } from '@/lib/utils';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Permission } from '@/lib/permissions';
 import { useAuth } from '@/contexts/AuthContext';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
 
 const STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: '', label: 'All statuses' },
@@ -95,8 +97,8 @@ function AdminGoodConductContent() {
   const [statusFilter, setStatusFilter] = useState('');
   const [paymentFilter, setPaymentFilter] = useState('');
   const [mosqueFilter, setMosqueFilter] = useState('');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  // One range for the whole page: the list, the stat cards, the reports panel and the export.
+  const { range, setRange, params } = useDateRange();
   const [exporting, setExporting] = useState(false);
   const [showReports, setShowReports] = useState(false);
 
@@ -108,8 +110,7 @@ function AdminGoodConductContent() {
         status: statusFilter || undefined,
         paymentStatus: paymentFilter || undefined,
         mosqueId: mosqueFilter || undefined,
-        dateFrom: dateFrom || undefined,
-        dateTo: dateTo || undefined,
+        ...params,
         page,
         limit: 20,
       });
@@ -121,22 +122,22 @@ function AdminGoodConductContent() {
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, paymentFilter, mosqueFilter, dateFrom, dateTo, page]);
+  }, [search, statusFilter, paymentFilter, mosqueFilter, params, page]);
 
   const fetchStats = useCallback(async () => {
     if (!permReports) return;
     try {
-      const s = await goodConductAdminApi.getReports();
+      const s = await goodConductAdminApi.getReports(params);
       setStats(s);
     } catch { /* ignore if no permission */ }
-  }, [permReports]);
+  }, [permReports, params]);
 
   useEffect(() => { fetchRequests(); }, [fetchRequests]);
   useEffect(() => { fetchStats(); }, [fetchStats]);
   useEffect(() => { mosqueApi.list().then(setMosques).catch(() => {}); }, []);
 
-  // The backend's report aggregate is a lifetime count by status (no date
-  // breakdown), so this is "Approved" overall rather than "this month".
+  // The report aggregate is a count by status of the requests created in the
+  // selected range (every request when no range is set).
   const approved = stats?.byStatus.find((s) => s.status === 'approved')?.count ?? '0';
   const pending = stats?.byStatus.find((s) => s.status === 'submitted')?.count ?? '0';
   const underReview = stats?.byStatus.find((s) => s.status === 'under_review')?.count ?? '0';
@@ -149,8 +150,7 @@ function AdminGoodConductContent() {
         status: statusFilter || undefined,
         paymentStatus: paymentFilter || undefined,
         mosqueId: mosqueFilter || undefined,
-        dateFrom: dateFrom || undefined,
-        dateTo: dateTo || undefined,
+        ...params,
       });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -286,19 +286,8 @@ function AdminGoodConductContent() {
             {mosques.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
         </div>
-        <div className="flex flex-col sm:flex-row gap-3">
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
-            className="px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-rmc-green"
-          />
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
-            className="px-4 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-rmc-green"
-          />
+        <div className="flex">
+          <DateRangeFilter value={range} onChange={(r) => { setRange(r); setPage(1); }} />
         </div>
       </div>
 

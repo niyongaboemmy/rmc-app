@@ -25,6 +25,9 @@ import {
   dawahApi,
   type DawahBookAdmin, type DawahCategory, type ContentStatus,
 } from '@/lib/dawahApi';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isInRange } from '@/lib/dateRange';
 
 /**
  * Compact a counter so the column stays one line at four digits — 1234 → 1.2k.
@@ -65,6 +68,8 @@ function LibraryAdmin() {
   const [deleting, setDeleting] = useState<DawahBookAdmin | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
+  // Applied in the browser only: the books endpoint rejects query params it does not know.
+  const { range, setRange } = useDateRange();
 
   const fetchBooks = useCallback(async () => {
     setLoading(true);
@@ -91,10 +96,11 @@ function LibraryAdmin() {
       if (categoryFilter && b.categoryId !== categoryFilter) return false;
       if (languageFilter && b.language !== languageFilter) return false;
       if (statusFilter && b.status !== statusFilter) return false;
+      if (!isInRange(b.createdAt, range)) return false;
       if (q) return b.titleEn.toLowerCase().includes(q) || b.author.toLowerCase().includes(q) || b.slug.toLowerCase().includes(q);
       return true;
     }),
-    [books, q, categoryFilter, languageFilter, statusFilter],
+    [books, q, categoryFilter, languageFilter, statusFilter, range],
   );
 
   const toggleStatus = async (book: DawahBookAdmin) => {
@@ -195,6 +201,7 @@ function LibraryAdmin() {
           className="w-full sm:w-44"
           triggerClassName="rounded-xl px-3 py-2.5 text-sm"
         />
+        <DateRangeFilter value={range} onChange={setRange} align="end" className="ms-auto" />
       </div>
 
       {/* Table */}

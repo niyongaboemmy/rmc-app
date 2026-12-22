@@ -129,6 +129,8 @@ export interface DonationExportFilters {
 export interface PaymentLedgerFilters {
   source?: 'donation' | 'marriage' | '';
   search?: string;
+  dateFrom?: string;
+  dateTo?: string;
 }
 
 /** One day in the dashboard daily-received series. */

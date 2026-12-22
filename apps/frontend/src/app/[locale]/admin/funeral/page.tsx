@@ -24,6 +24,9 @@ import { funeralApi, type TransportPayload } from '@/lib/funeralApi';
 import { occupancyPercent, requestProgress } from '@/components/funeral/data';
 import { pickStep } from '@/components/funeral/stepLabels';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isInRange } from '@/lib/dateRange';
 import {
   type FuneralRequest, type Cemetery, type Transport, type FuneralStepConfig,
 } from '@/components/funeral/types';
@@ -57,8 +60,16 @@ function FuneralAdmin() {
   const [query, setQuery] = useState('');
   const [stageFilter, setStageFilter] = useState<string>('');
   const [steps, setSteps] = useState<FuneralStepConfig[]>([]);
+  const { range, setRange, params } = useDateRange();
 
-  const [requests, setRequests] = useState<FuneralRequest[]>([]);
+  // Every request, as loaded. The page works from `requests` below — these
+  // narrowed to the date range — so the stat cards, the overview, the list and
+  // the reports all cover the same period.
+  const [allRequests, setAllRequests] = useState<FuneralRequest[]>([]);
+  const requests = useMemo(
+    () => allRequests.filter((r) => isInRange(r.createdAt, range)),
+    [allRequests, range],
+  );
   const [loadingRequests, setLoadingRequests] = useState(true);
   const [cemeteries, setCemeteries] = useState<Cemetery[]>([]);
   const [loadingCemeteries, setLoadingCemeteries] = useState(true);
@@ -82,8 +93,8 @@ function FuneralAdmin() {
   useEffect(() => {
     let active = true;
     funeralApi.listRequests()
-      .then((res) => { if (active) setRequests(res); })
-      .catch(() => { if (active) setRequests([]); })
+      .then((res) => { if (active) setAllRequests(res); })
+      .catch(() => { if (active) setAllRequests([]); })
       .finally(() => { if (active) setLoadingRequests(false); });
     funeralApi.listCemeteries()
       .then((res) => { if (active) setCemeteries(res); })
@@ -125,7 +136,7 @@ function FuneralAdmin() {
     setManagingRequest(null);
     try {
       const updated = await funeralApi.updateRequestStage(target.id, stage);
-      setRequests((prev) => prev.map((r) => (r.id === target.id ? updated : r)));
+      setAllRequests((prev) => prev.map((r) => (r.id === target.id ? updated : r)));
       setToast(t('requests.toastUpdated', { name: target.deceased.fullName, stage: stageLabel(stage) }));
     } catch {
       setToast(t('requests.toastError'));
@@ -211,7 +222,7 @@ function FuneralAdmin() {
   const exportRequests = async () => {
     setExporting(true);
     try {
-      await funeralApi.exportRequestsXlsx({ stage: stageFilter, search: query });
+      await funeralApi.exportRequestsXlsx({ stage: stageFilter, search: query, ...params });
     } catch {
       setToast(t('requests.toastExportError'));
     } finally {
@@ -232,7 +243,7 @@ function FuneralAdmin() {
             <p className="text-sm text-gray-500">{t('subtitle')}</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
           {(tab === 'requests' || tab === 'reports') && (
             <button
               onClick={() => void exportRequests()}
@@ -246,6 +257,10 @@ function FuneralAdmin() {
           <button onClick={() => window.location.reload()} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-600 transition-colors hover:border-rmc-green/40 hover:text-rmc-green">
             <RefreshCw className="h-4 w-4" /> {t('refresh')}
           </button>
+          {/* Up here, not in the Requests tab's filter row: the range also scopes the
+              stat cards, the overview and the reports, so it has to be in reach on
+              every tab. Last, so it stays on the end edge its menu is aligned to. */}
+          <DateRangeFilter value={range} onChange={setRange} align="end" />
         </div>
       </div>
 

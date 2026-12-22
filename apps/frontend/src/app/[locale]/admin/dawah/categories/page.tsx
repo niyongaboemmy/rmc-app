@@ -17,6 +17,9 @@ import {
 import { ToastProvider, useToast } from '@/components/ui/Toast';
 import { StatusBadge } from '@/components/ui/Badge';
 import { dawahApi, type DawahCategory, type CategoryPayload } from '@/lib/dawahApi';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isInRange } from '@/lib/dateRange';
 
 const inputClass =
   'w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-transparent focus:ring-2 focus:ring-rmc-green';
@@ -159,6 +162,7 @@ function CategoriesAdmin() {
   const [modal, setModal] = useState<{ open: boolean; category: DawahCategory | null }>({ open: false, category: null });
   const [deleting, setDeleting] = useState<DawahCategory | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const { range, setRange } = useDateRange();
 
   const fetchCategories = useCallback(async () => {
     setLoading(true);
@@ -177,10 +181,11 @@ function CategoriesAdmin() {
   const q = query.trim().toLowerCase();
   const visible = useMemo(
     () => categories.filter((c) =>
-      !q || c.slug.toLowerCase().includes(q) ||
-      c.nameEn.toLowerCase().includes(q) || c.nameRw.toLowerCase().includes(q) || c.nameAr.toLowerCase().includes(q),
+      isInRange(c.createdAt, range) &&
+      (!q || c.slug.toLowerCase().includes(q) ||
+        c.nameEn.toLowerCase().includes(q) || c.nameRw.toLowerCase().includes(q) || c.nameAr.toLowerCase().includes(q)),
     ),
-    [categories, q],
+    [categories, q, range],
   );
 
   const confirmDelete = async () => {
@@ -235,15 +240,18 @@ function CategoriesAdmin() {
         </p>
       )}
 
-      {/* Search */}
-      <div className="relative max-w-md">
-        <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t('categories.title')}
-          className="w-full rounded-lg border border-gray-300 py-2.5 ps-9 pe-4 text-sm outline-none focus:border-transparent focus:ring-2 focus:ring-rmc-green"
-        />
+      {/* Search + date range */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative min-w-[14rem] max-w-md flex-1">
+          <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t('categories.title')}
+            className="w-full rounded-lg border border-gray-300 py-2.5 ps-9 pe-4 text-sm outline-none focus:border-transparent focus:ring-2 focus:ring-rmc-green"
+          />
+        </div>
+        <DateRangeFilter value={range} onChange={setRange} align="end" className="ms-auto" />
       </div>
 
       {/* Table */}

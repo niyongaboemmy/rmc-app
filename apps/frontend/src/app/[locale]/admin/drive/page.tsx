@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Users, Search, ChevronRight, Home, RefreshCw, Grid3X3, List,
   HardDrive, Upload, FolderPlus, Download, Trash2, Share2,
@@ -21,6 +21,9 @@ import { apiClient } from '@/lib/api';
 import { ModalPortal } from '@/components/ui/Modal';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Permission } from '@/lib/permissions';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isInRange } from '@/lib/dateRange';
 
 interface UserResult {
   id: string;
@@ -49,6 +52,7 @@ function AdminDriveManager() {
   const [userResults, setUserResults] = useState<UserResult[]>([]);
   const [selectedUser, setSelectedUser] = useState<UserResult | null>(null);
   const [breadcrumbs, setBreadcrumbs] = useState<{ id?: string; name: string }[]>([]);
+  const { range, setRange } = useDateRange();
 
   // New folder
   const [newFolderOpen, setNewFolderOpen] = useState(false);
@@ -211,9 +215,15 @@ function AdminDriveManager() {
     finally { setNewFolderLoading(false); }
   };
 
-  const totalSize = items.filter((i) => i.type === 'file').reduce((a, i) => a + (i.size ?? 0), 0);
-  const folderCount = items.filter((i) => i.type === 'folder').length;
-  const fileCount = items.filter((i) => i.type === 'file').length;
+  // Files by the day they were added. Folders always stay, so the tree can still be walked.
+  const visibleItems = useMemo(
+    () => items.filter((i) => i.type === 'folder' || isInRange(i.createdAt, range)),
+    [items, range],
+  );
+
+  const totalSize = visibleItems.filter((i) => i.type === 'file').reduce((a, i) => a + (i.size ?? 0), 0);
+  const folderCount = visibleItems.filter((i) => i.type === 'folder').length;
+  const fileCount = visibleItems.filter((i) => i.type === 'file').length;
 
   return (
     <div className="space-y-0 -m-4 sm:-m-5 min-h-screen bg-gray-50/40">
@@ -329,6 +339,14 @@ function AdminDriveManager() {
             <Info className="w-3 h-3 shrink-0" />
             Drag &amp; drop to upload
           </div>
+
+          <DateRangeFilter
+            value={range}
+            onChange={setRange}
+            align="end"
+            label="Added"
+            className="ms-auto lg:ms-0"
+          />
         </div>
       </div>
 
@@ -408,7 +426,7 @@ function AdminDriveManager() {
         )}
 
         {/* Stats row */}
-        {items.length > 0 && (
+        {visibleItems.length > 0 && (
           <div className="flex items-center gap-4 text-xs text-gray-400">
             <span>{folderCount > 0 ? `${folderCount} folder${folderCount > 1 ? 's' : ''}` : ''}</span>
             <span>{fileCount > 0 ? `${fileCount} file${fileCount > 1 ? 's' : ''}` : ''}</span>
@@ -428,7 +446,7 @@ function AdminDriveManager() {
               <div className="w-10 h-10 border-2 border-rmc-green border-t-transparent rounded-full animate-spin mb-3" />
               <p className="text-sm text-gray-400">Loading files…</p>
             </div>
-          ) : items.length === 0 && !loading ? (
+          ) : visibleItems.length === 0 && !loading ? (
             <EmptyState
               mode={mode}
               hasUser={!!selectedUser}
@@ -437,7 +455,7 @@ function AdminDriveManager() {
             />
           ) : (
             <DriveGrid
-              items={items}
+              items={visibleItems}
               viewMode={viewMode}
               loadingItemIds={actionLoadingIds}
               onOpen={openFolder}

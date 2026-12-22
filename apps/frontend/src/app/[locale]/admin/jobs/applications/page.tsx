@@ -17,9 +17,11 @@ import {
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Permission } from '@/lib/permissions';
 import { useAuth } from '@/hooks/useAuth';
+import { useDateRange } from '@/hooks/useDateRange';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
 import { JobKanbanBoard } from '@/components/admin/jobs/JobKanbanBoard';
 import { cn } from '@/lib/utils';
 import { JOB_STATUS_COLORS, type JobApplication, type JobApplicationStatus } from '@/lib/jobsApi';
@@ -58,6 +60,9 @@ function AdminJobsContent() {
   const [view, setView] = useState<ViewMode>('board');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
+  // When the application was made. One range for the board, the table and the
+  // count in the header, so all three describe the same applications.
+  const { range, setRange, params } = useDateRange();
   const [total, setTotal] = useState(0);
 
   // Table-only state — the board fetches per column on its own.
@@ -83,6 +88,7 @@ function AdminJobsContent() {
       const result = await jobsAdminApi.list({
         search: search || undefined,
         status: status || undefined,
+        ...params,
         page,
         limit: PAGE_SIZE,
       });
@@ -96,7 +102,7 @@ function AdminJobsContent() {
     } finally {
       setTableLoading(false);
     }
-  }, [search, status, page]);
+  }, [search, status, params, page]);
 
   useEffect(() => {
     if (view !== 'table') return;
@@ -106,7 +112,7 @@ function AdminJobsContent() {
 
   useEffect(() => {
     setPage(1);
-  }, [search, status]);
+  }, [search, status, params]);
 
   return (
     <div className="flex h-[calc(100vh-5.5rem)] min-h-0 flex-col sm:h-[calc(100vh-6rem)]">
@@ -148,6 +154,8 @@ function AdminJobsContent() {
               </div>
             )}
 
+            <DateRangeFilter value={range} onChange={setRange} />
+
             <ViewToggle view={view} onChange={changeView} />
           </div>
         </div>
@@ -159,6 +167,8 @@ function AdminJobsContent() {
           <JobKanbanBoard
             locale={locale}
             search={search}
+            dateFrom={params.dateFrom}
+            dateTo={params.dateTo}
             canManage={canManage}
             onTotalChange={setTotal}
           />

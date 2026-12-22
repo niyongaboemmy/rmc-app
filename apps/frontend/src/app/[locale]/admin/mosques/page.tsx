@@ -33,6 +33,9 @@ import {
 } from 'lucide-react';
 import { PhoneInput, toE164, toLocalPhone } from '@/components/ui/PhoneInput';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isInRange } from '@/lib/dateRange';
 
 const LocationPicker = dynamic(() => import('@/components/ui/LocationPicker'), {
   ssr: false,
@@ -109,6 +112,7 @@ function MosquesManager() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [provinceFilter, setProvinceFilter] = useState<string>('all');
+  const { range, setRange } = useDateRange();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editing, setEditing] = useState<Mosque | null>(null);
@@ -313,11 +317,12 @@ function MosquesManager() {
     return mosques.filter((m) => {
       if (statusFilter !== 'all' && m.status !== statusFilter) return false;
       if (provinceFilter !== 'all' && m.provinceId !== provinceFilter) return false;
+      if (!isInRange(m.createdAt, range)) return false;
       if (q && !m.name.toLowerCase().includes(q) && !(m.address ?? '').toLowerCase().includes(q))
         return false;
       return true;
     });
-  }, [mosques, search, statusFilter, provinceFilter]);
+  }, [mosques, search, statusFilter, provinceFilter, range]);
 
   const activeCount = mosques.filter((m) => m.status === 'active').length;
 
@@ -386,6 +391,7 @@ function MosquesManager() {
           className="w-full sm:w-56"
           triggerClassName="rounded-xl px-3 py-2.5 text-sm"
         />
+        <DateRangeFilter value={range} onChange={setRange} align="end" label="Added" className="ms-auto" />
       </div>
 
       {/* List */}

@@ -18,6 +18,9 @@ import { schoolsApi, type School, type SchoolPayload, type SchoolStatus } from '
 import { SCHOOL_LEVELS, LEVEL_COLORS, type SchoolLevel } from '@/components/schools/data';
 import { cn } from '@/lib/utils';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isInRange } from '@/lib/dateRange';
 
 const PROVINCES = [
   { code: 'KIG', name: 'Kigali City' },
@@ -45,6 +48,7 @@ function SchoolsAdmin() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [levelFilter, setLevelFilter] = useState<SchoolLevel | ''>('');
+  const { range, setRange } = useDateRange();
   const [modal, setModal] = useState<{ open: boolean; school: School | null }>({ open: false, school: null });
   const [deleting, setDeleting] = useState<School | null>(null);
 
@@ -66,10 +70,11 @@ function SchoolsAdmin() {
     () =>
       schools.filter((s) => {
         if (levelFilter && s.level !== levelFilter) return false;
+        if (!isInRange(s.createdAt, range)) return false;
         if (q) return s.name.toLowerCase().includes(q) || (s.district ?? '').toLowerCase().includes(q);
         return true;
       }),
-    [schools, q, levelFilter],
+    [schools, q, levelFilter, range],
   );
 
   const levelLabel = (lvl: string) => tl(`level.${lvl}`);
@@ -126,6 +131,7 @@ function SchoolsAdmin() {
           className="w-full sm:w-52"
           triggerClassName="rounded-xl px-3 py-2.5 text-sm"
         />
+        <DateRangeFilter value={range} onChange={setRange} align="end" className="ms-auto" />
       </div>
 
       {/* Table */}

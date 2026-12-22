@@ -15,6 +15,7 @@ import { RegisterMemberDto } from './dto/register-member.dto';
 import { ApproveMemberDto, ApprovalAction } from './dto/approve-member.dto';
 import { UpdateMemberStatusDto } from './dto/update-member-status.dto';
 import { allocateMembershipNumber } from '../common/utils/membership-number';
+import { applyDateRange } from '../common/utils/date-range';
 
 @Injectable()
 export class MembersService {
@@ -96,6 +97,8 @@ export class MembersService {
     approvalStatus?: string;
     memberStatus?: string;
     registrationState?: 'registered' | 'unregistered' | 'all';
+    dateFrom?: string;
+    dateTo?: string;
     page?: number;
     limit?: number;
   }) {
@@ -135,6 +138,9 @@ export class MembersService {
       });
     if (filters.memberStatus)
       qb.andWhere('mp.member_status = :memberStatus', { memberStatus: filters.memberStatus });
+    // When the application reached us: the day the form was submitted, or — for
+    // an account that never submitted one — the day the account was opened.
+    applyDateRange(qb, 'COALESCE(mp.registered_at, mp.created_at)', filters);
 
     const [data, total] = await qb.getManyAndCount();
     return { data, total, page, limit, pages: Math.ceil(total / limit) };

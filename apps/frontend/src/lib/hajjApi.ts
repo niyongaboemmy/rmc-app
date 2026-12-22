@@ -287,20 +287,26 @@ export const hajjApi = {
     list: async (params: {
       status?: HajjStatus | '';
       search?: string;
+      dateFrom?: string;
+      dateTo?: string;
       page?: number;
       limit?: number;
     }): Promise<{ items: HajjApplication[]; total: number; page: number; limit: number }> => {
       const query: Record<string, string | number> = {};
       if (params.status) query.status = params.status;
       if (params.search?.trim()) query.search = params.search.trim();
+      if (params.dateFrom) query.dateFrom = params.dateFrom;
+      if (params.dateTo) query.dateTo = params.dateTo;
       if (params.page) query.page = params.page;
       if (params.limit) query.limit = params.limit;
       const { data } = await apiClient.get('/admin/hajj/applications', { params: query });
       return data.data ?? data;
     },
 
-    stats: async (): Promise<{ total: number; byStatus: Record<HajjStatus, number> }> => {
-      const { data } = await apiClient.get('/admin/hajj/stats');
+    stats: async (
+      range?: { dateFrom?: string; dateTo?: string },
+    ): Promise<{ total: number; byStatus: Record<HajjStatus, number> }> => {
+      const { data } = await apiClient.get('/admin/hajj/stats', { params: range });
       return data.data ?? data;
     },
 
@@ -308,7 +314,12 @@ export const hajjApi = {
      * Download every application matching the filters as an .xlsx report — the whole
      * filtered set, not just the rows currently on screen.
      */
-    exportXlsx: (params: { status?: HajjStatus | ''; search?: string }): Promise<void> =>
+    exportXlsx: (params: {
+      status?: HajjStatus | '';
+      search?: string;
+      dateFrom?: string;
+      dateTo?: string;
+    }): Promise<void> =>
       downloadXlsx('/admin/hajj/applications/export', { ...params }, 'hajj-applications'),
 
     getOne: async (id: string): Promise<HajjApplication> => {

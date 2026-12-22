@@ -4,10 +4,14 @@ import { Repository, SelectQueryBuilder } from 'typeorm';
 import { ContactMessage, ContactMessageStatus } from './entities/contact-message.entity';
 import { CreateContactMessageDto } from './dto/create-contact-message.dto';
 import { UpdateContactMessageDto } from './dto/update-contact-message.dto';
+import { applyDateRange } from '../common/utils/date-range';
 
 export interface ContactMessageFilters {
   status?: string;
   search?: string;
+  /** Received on or after / on or before this day, both included. */
+  dateFrom?: string;
+  dateTo?: string;
   page?: number;
   limit?: number;
 }
@@ -49,6 +53,7 @@ export class ContactMessagesService {
         { s: `%${filters.search}%` },
       );
     }
+    applyDateRange(qb, 'msg.createdAt', filters);
     return qb;
   }
 
@@ -68,14 +73,22 @@ export class ContactMessagesService {
     return { items, total, page, limit, pages: Math.ceil(total / limit) };
   }
 
-  /** Counts per status — drives the inbox filter chips and the unread badge. */
-  async adminCounts(): Promise<{ all: number; unread: number; read: number; archived: number }> {
-    const rows = await this.messages
+  /**
+   * Counts per status — drives the inbox filter chips and the unread badge.
+   *
+   * The badge asks with no range (unread is unread, whenever it arrived); the
+   * chips pass the range the list is showing so their numbers match it.
+   */
+  async adminCounts(
+    range: { dateFrom?: string; dateTo?: string } = {},
+  ): Promise<{ all: number; unread: number; read: number; archived: number }> {
+    const qb = this.messages
       .createQueryBuilder('msg')
       .select('msg.status', 'status')
       .addSelect('COUNT(*)', 'count')
-      .groupBy('msg.status')
-      .getRawMany<{ status: ContactMessageStatus; count: string }>();
+      .groupBy('msg.status');
+    applyDateRange(qb, 'msg.createdAt', range);
+    const rows = await qb.getRawMany<{ status: ContactMessageStatus; count: string }>();
 
     const byStatus = new Map(rows.map((r) => [r.status, Number(r.count)]));
     const unread = byStatus.get(ContactMessageStatus.UNREAD) ?? 0;

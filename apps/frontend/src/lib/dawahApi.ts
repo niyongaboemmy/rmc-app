@@ -833,8 +833,14 @@ export const dawahApi = {
       submissions: (): Promise<PendingSubmission[]> =>
         unwrap(apiClient.get('/admin/dawah/discussions/submissions')),
 
-      /** ALL entries in any status — pending, published, rejected, hidden. */
-      entries: (query: { search?: string; status?: string; page?: number; limit?: number } = {}):
+      /**
+       * ALL entries in any status — pending, published, rejected, hidden.
+       * `dateFrom`/`dateTo` (YYYY-MM-DD, both included) narrow by the day an entry was created.
+       */
+      entries: (query: {
+        search?: string; status?: string; dateFrom?: string; dateTo?: string;
+        page?: number; limit?: number;
+      } = {}):
         Promise<Paginated<AdminQuestion>> =>
         unwrap(apiClient.get('/admin/dawah/discussions/entries', { params: query })),
 

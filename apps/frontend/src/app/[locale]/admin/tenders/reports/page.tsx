@@ -17,7 +17,9 @@ import {
   Wallet,
 } from 'lucide-react';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
 import { useAuth } from '@/hooks/useAuth';
+import { useDateRange } from '@/hooks/useDateRange';
 import { Permission } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import { STATUS_LABELS } from '@/lib/tenderWorkflow';
@@ -53,56 +55,19 @@ export default function TenderReportsPage() {
   );
 }
 
-type Period = 'all' | 'today' | 'week' | 'month' | 'year' | 'custom';
-
-const PERIODS: { value: Period; label: string }[] = [
-  { value: 'all', label: 'All time' },
-  { value: 'today', label: 'Today' },
-  { value: 'week', label: 'This week' },
-  { value: 'month', label: 'This month' },
-  { value: 'year', label: 'This year' },
-  { value: 'custom', label: 'Custom range' },
-];
-
 const PAGE_SIZE = 20;
 
 const SELECT_CLASS =
   'rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-rmc-green';
-
-/** yyyy-mm-dd in local time, for date inputs and API date filters. */
-function toDateInput(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-function periodRange(period: Period): { dateFrom?: string; dateTo?: string } {
-  const now = new Date();
-  const today = toDateInput(now);
-  switch (period) {
-    case 'today':
-      return { dateFrom: today, dateTo: today };
-    case 'week': {
-      const start = new Date(now);
-      start.setDate(now.getDate() - now.getDay());
-      return { dateFrom: toDateInput(start), dateTo: today };
-    }
-    case 'month':
-      return { dateFrom: toDateInput(new Date(now.getFullYear(), now.getMonth(), 1)), dateTo: today };
-    case 'year':
-      return { dateFrom: toDateInput(new Date(now.getFullYear(), 0, 1)), dateTo: today };
-    default:
-      return {};
-  }
-}
 
 function ReportsView() {
   const { locale } = useParams<{ locale: string }>();
   const { hasPermission } = useAuth();
   const canViewBids = hasPermission(Permission.TENDER_VIEW);
 
-  const [period, setPeriod] = useState<Period>('all');
-  const [customFrom, setCustomFrom] = useState('');
-  const [customTo, setCustomTo] = useState('');
+  // All time until someone narrows it, as this page has always opened. `params`
+  // is the range as the API takes it, and only changes when the days do.
+  const { range, setRange, params } = useDateRange();
   const [tenderId, setTenderId] = useState('');
   const [status, setStatus] = useState('');
 
@@ -111,25 +76,17 @@ function ReportsView() {
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
 
-  const range = useMemo(
-    () =>
-      period === 'custom'
-        ? { dateFrom: customFrom || undefined, dateTo: customTo || undefined }
-        : periodRange(period),
-    [period, customFrom, customTo],
-  );
-
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      setReports(await tenderApplicationAdminApi.getReports(range));
+      setReports(await tenderApplicationAdminApi.getReports(params));
     } catch {
       setError('Could not load tender reports.');
     } finally {
       setLoading(false);
     }
-  }, [range]);
+  }, [params]);
 
   useEffect(() => {
     void load();
@@ -140,7 +97,7 @@ function ReportsView() {
     setError('');
     try {
       const blob = await tenderApplicationAdminApi.exportCsv({
-        ...range,
+        ...params,
         tenderId: tenderId || undefined,
         status: status || undefined,
       });
@@ -149,7 +106,7 @@ function ReportsView() {
       a.href = url;
       // The date range is in the filename, so a downloaded file still says what
       // it covers once it is sitting in someone's Downloads folder.
-      const { dateFrom, dateTo } = range;
+      const { dateFrom, dateTo } = params;
       const suffix = dateFrom || dateTo ? `-${dateFrom || 'start'}_${dateTo || 'today'}` : '';
       a.download = `tender-bids${suffix}.csv`;
       document.body.appendChild(a);
@@ -193,44 +150,9 @@ function ReportsView() {
       {/* Period + export */}
       <div className="flex flex-col gap-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:flex-row sm:flex-wrap sm:items-end">
         <div>
-          <label htmlFor="report-period" className="mb-1.5 block text-xs font-medium text-gray-600">Period</label>
-          <select
-            id="report-period"
-            value={period}
-            onChange={(e) => setPeriod(e.target.value as Period)}
-            className={SELECT_CLASS}
-          >
-            {PERIODS.map((p) => (
-              <option key={p.value} value={p.value}>{p.label}</option>
-            ))}
-          </select>
+          <p className="mb-1.5 text-xs font-medium text-gray-600">Period</p>
+          <DateRangeFilter value={range} onChange={setRange} />
         </div>
-        {period === 'custom' && (
-          <>
-            <div>
-              <label htmlFor="report-from" className="mb-1.5 block text-xs font-medium text-gray-600">From</label>
-              <input
-                id="report-from"
-                type="date"
-                value={customFrom}
-                max={customTo || undefined}
-                onChange={(e) => setCustomFrom(e.target.value)}
-                className={SELECT_CLASS}
-              />
-            </div>
-            <div>
-              <label htmlFor="report-to" className="mb-1.5 block text-xs font-medium text-gray-600">To</label>
-              <input
-                id="report-to"
-                type="date"
-                value={customTo}
-                min={customFrom || undefined}
-                onChange={(e) => setCustomTo(e.target.value)}
-                className={SELECT_CLASS}
-              />
-            </div>
-          </>
-        )}
         <div className="flex flex-col items-start gap-1 sm:ms-auto sm:items-end">
           <button
             type="button"
@@ -295,7 +217,7 @@ function ReportsView() {
       {canViewBids && (
         <BidList
           locale={locale}
-          range={range}
+          dateParams={params}
           tenderId={tenderId}
           status={status}
           onTenderChange={setTenderId}
@@ -321,14 +243,15 @@ function StatCard({ icon: Icon, label, value }: { icon: typeof Users; label: str
 
 function BidList({
   locale,
-  range,
+  dateParams,
   tenderId,
   status,
   onTenderChange,
   onStatusChange,
 }: {
   locale: string;
-  range: { dateFrom?: string; dateTo?: string };
+  /** The page's period, as the list endpoint takes it. */
+  dateParams: { dateFrom?: string; dateTo?: string };
   tenderId: string;
   status: string;
   onTenderChange: (id: string) => void;
@@ -348,17 +271,17 @@ function BidList({
 
   // Any filter change resets pagination — a stale page number on a narrowed
   // result set would otherwise render an empty table above real rows.
-  useEffect(() => { setPage(1); }, [tenderId, status, range]);
+  useEffect(() => { setPage(1); }, [tenderId, status, dateParams]);
 
   const filters: AdminListFilters = useMemo(
     () => ({
-      ...range,
+      ...dateParams,
       tenderId: tenderId || undefined,
       status: status || undefined,
       page,
       limit: PAGE_SIZE,
     }),
-    [range, tenderId, status, page],
+    [dateParams, tenderId, status, page],
   );
 
   useEffect(() => {

@@ -10,12 +10,16 @@ import {
   PaymentStatus,
 } from '../marriage/entities/marriage-application.entity';
 import { toXlsxBuffer, formatDateTime } from '../common/utils/xlsx';
+import { isWithinDateRange, resolveDateRange } from '../common/utils/date-range';
 
 export interface PaymentLedgerFilters {
   /** Restrict to one side of the ledger. Empty = both. */
   source?: 'donation' | 'marriage';
   /** Matches payer, reference or detail — the same fields the admin UI searches. */
   search?: string;
+  /** Paid on or after / on or before this day, both included. */
+  dateFrom?: string;
+  dateTo?: string;
   /**
    * Marriage payments are only included for a caller who may see marriage data.
    * The Finance page behaves the same way, so the export shows a given admin
@@ -72,15 +76,16 @@ export class FinanceService {
         : await this.marriageEntries()),
     ];
 
+    const range = resolveDateRange(filters);
     const search = filters.search?.trim().toLowerCase();
-    const matched = search
-      ? entries.filter(
-          (e) =>
-            e.payer.toLowerCase().includes(search) ||
-            e.ref.toLowerCase().includes(search) ||
-            e.detail.toLowerCase().includes(search),
-        )
-      : entries;
+    const matched = entries.filter(
+      (e) =>
+        isWithinDateRange(e.date, range) &&
+        (!search ||
+          e.payer.toLowerCase().includes(search) ||
+          e.ref.toLowerCase().includes(search) ||
+          e.detail.toLowerCase().includes(search)),
+    );
 
     // Newest first — the list's default order.
     matched.sort((a, b) => b.date.getTime() - a.date.getTime());

@@ -1,10 +1,13 @@
 'use client';
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isAllTime, isInRange } from '@/lib/dateRange';
 import { Permission } from '@/lib/permissions';
 import {
   Modal, ModalHeader, ModalBody, ModalFooter,
@@ -154,6 +157,14 @@ function TendersManager({ embedded = false }: { embedded?: boolean } = {}) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [listLang, setListLang] = useState<Lang>('en');
+
+  // When the tender was created. The whole list is loaded at once, so the range
+  // is applied here rather than sent to the API.
+  const { range, setRange } = useDateRange();
+  const visible = useMemo(
+    () => tenders.filter((t) => isInRange(t.createdAt, range)),
+    [tenders, range],
+  );
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -359,11 +370,18 @@ function TendersManager({ embedded = false }: { embedded?: boolean } = {}) {
             </div>
             <div>
               <h1 className="text-xl font-bold text-gray-900">Tenders</h1>
-              <p className="text-xs text-gray-400">{loading ? 'Loading…' : `${tenders.length} total`}</p>
+              <p className="text-xs text-gray-400">
+                {loading
+                  ? 'Loading…'
+                  : isAllTime(range)
+                    ? `${tenders.length} total`
+                    : `${visible.length} of ${tenders.length}`}
+              </p>
             </div>
           </div>
         )}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <DateRangeFilter value={range} onChange={setRange} />
           <Link
             href={`/${locale}/tenders`}
             target="_blank"
@@ -382,7 +400,7 @@ function TendersManager({ embedded = false }: { embedded?: boolean } = {}) {
       </div>
 
       {/* Language switcher for list preview */}
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="text-xs font-semibold text-gray-400">Preview language:</span>
         <LanguageTabs lang={listLang} onChange={setListLang} accentColor="amber" />
       </div>
@@ -392,19 +410,23 @@ function TendersManager({ embedded = false }: { embedded?: boolean } = {}) {
         <div className="space-y-3">
           {[0, 1, 2].map((i) => <div key={i} className="h-24 rounded-2xl bg-gray-100 animate-pulse" />)}
         </div>
-      ) : tenders.length === 0 ? (
+      ) : visible.length === 0 ? (
         <div className="text-center py-20">
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-amber-50 mb-4">
             <FileText className="w-7 h-7 text-amber-400" />
           </div>
-          <p className="text-sm font-semibold text-gray-400">No tenders yet</p>
-          <button onClick={openCreate} className="mt-4 text-sm text-amber-600 font-semibold hover:underline">
-            Create your first tender →
-          </button>
+          <p className="text-sm font-semibold text-gray-400">
+            {tenders.length === 0 ? 'No tenders yet' : 'No tenders were created in this date range'}
+          </p>
+          {tenders.length === 0 && (
+            <button onClick={openCreate} className="mt-4 text-sm text-amber-600 font-semibold hover:underline">
+              Create your first tender →
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
-          {tenders.map((t) => {
+          {visible.map((t) => {
             const title   = t.titleI18n?.[listLang]   || t.titleI18n?.en   || t.title;
             const preview = t.contentI18n?.[listLang] || t.contentI18n?.en || t.content;
             const isRtl   = listLang === 'ar';

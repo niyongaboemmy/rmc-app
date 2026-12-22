@@ -7,7 +7,10 @@ import { Briefcase, Inbox, Loader2, Search, Settings2, X } from 'lucide-react';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Permission } from '@/lib/permissions';
 import { useAuth } from '@/hooks/useAuth';
+import { useDateRange } from '@/hooks/useDateRange';
 import { Input } from '@/components/ui/Input';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { ALL_TIME, isAllTime, isInRange } from '@/lib/dateRange';
 import { cn } from '@/lib/utils';
 import { resolveI18n, tendersApi, type Tender } from '@/lib/tendersApi';
 import {
@@ -59,6 +62,7 @@ function AdminTendersContent() {
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<LifecycleFilter>('all');
+  const { range, setRange } = useDateRange();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -84,9 +88,18 @@ function AdminTendersContent() {
     load();
   }, [load]);
 
+  // The date range is the page's scope: the tenders created in it. The header
+  // figures and the lifecycle counts describe that set; search and the
+  // lifecycle pills then narrow the cards within it. The whole list is already
+  // in the browser, so it is cut here rather than by another request.
+  const inRange = useMemo(
+    () => tenders.filter((t) => isInRange(t.createdAt, range)),
+    [tenders, range],
+  );
+
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return tenders
+    return inRange
       .filter((t) => (filter === 'all' ? true : getLifecycle(t.expiresAt) === filter))
       .filter((t) => {
         if (!needle) return true;
@@ -102,18 +115,24 @@ function AdminTendersContent() {
         const bEnd = b.expiresAt ? new Date(b.expiresAt).getTime() : Number.MAX_SAFE_INTEGER;
         return aEnd - bEnd;
       });
-  }, [tenders, filter, query, locale]);
+  }, [inRange, filter, query, locale]);
 
+  // With a range set: the bids on the tenders in it. The counts endpoint takes
+  // no dates, so each tender's figure is every bid it has received, whenever it
+  // came in. Without one, every bid there is, as before.
   const totalBids = useMemo(
-    () => Object.values(counts).reduce((sum, row) => sum + row.total, 0),
-    [counts],
+    () =>
+      isAllTime(range)
+        ? Object.values(counts).reduce((sum, row) => sum + row.total, 0)
+        : inRange.reduce((sum, tender) => sum + (counts[tender.id]?.total ?? 0), 0),
+    [inRange, counts, range],
   );
 
   const filterCounts = useMemo(() => {
-    const base: Record<LifecycleFilter, number> = { all: tenders.length, open: 0, closing: 0, closed: 0 };
-    for (const tender of tenders) base[getLifecycle(tender.expiresAt)] += 1;
+    const base: Record<LifecycleFilter, number> = { all: inRange.length, open: 0, closing: 0, closed: 0 };
+    for (const tender of inRange) base[getLifecycle(tender.expiresAt)] += 1;
     return base;
-  }, [tenders]);
+  }, [inRange]);
 
   return (
     <div className="space-y-5">
@@ -126,7 +145,7 @@ function AdminTendersContent() {
           <div>
             <h1 className="text-lg font-bold text-gray-900">Tender Applications</h1>
             <p className="text-xs text-gray-400">
-              {tenders.length} tender{tenders.length === 1 ? '' : 's'} · {totalBids} bid
+              {inRange.length} tender{inRange.length === 1 ? '' : 's'} · {totalBids} bid
               {totalBids === 1 ? '' : 's'} submitted
             </p>
           </div>
@@ -176,12 +195,16 @@ function AdminTendersContent() {
             </button>
           ))}
         </div>
-        {(query || filter !== 'all') && (
+        {/* Held against the far edge of whichever line it lands on, which is
+            where its menu — aligned to that edge — always has room to open. */}
+        <DateRangeFilter value={range} onChange={setRange} align="end" className="ms-auto" />
+        {(query || filter !== 'all' || !isAllTime(range)) && (
           <button
             type="button"
             onClick={() => {
               setQuery('');
               setFilter('all');
+              setRange(ALL_TIME);
             }}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 transition-colors hover:text-teal-600"
           >

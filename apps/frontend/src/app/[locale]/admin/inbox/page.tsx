@@ -20,6 +20,9 @@ import {
   type ContactMessageStatus,
   type ContactCounts,
 } from '@/lib/contactApi';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
+import { useDateRange } from '@/hooks/useDateRange';
+import { isAllTime } from '@/lib/dateRange';
 
 type StatusFilter = ContactMessageStatus | 'all';
 
@@ -37,8 +40,11 @@ function Inbox() {
   const { locale } = useParams<{ locale: string }>();
   const { hasPermission } = useAuth();
   const { success, error } = useToast();
-  const { setUnread } = useInboxUnread();
+  const { setUnread, refresh: refreshUnread } = useInboxUnread();
   const canManage = hasPermission(Permission.CONTACT_MESSAGES_MANAGE);
+  // One range for the whole page: the list and the counts on the status chips.
+  const { range, setRange, params } = useDateRange();
+  const ranged = !isAllTime(range);
 
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [counts, setCounts] = useState<ContactCounts>(EMPTY_COUNTS);
@@ -57,16 +63,20 @@ function Inbox() {
   });
 
   const loadCounts = useCallback(() => {
-    inboxApi.counts().then((c) => {
+    inboxApi.counts(params).then((c) => {
       setCounts(c);
-      setUnread(c.unread); // keep the sidebar badge in sync instantly
+      // Keep the sidebar badge in sync instantly. It counts every unread message,
+      // so it only takes this figure when no date range narrows it; with a range
+      // set it re-fetches its own, unranged count instead.
+      if (ranged) refreshUnread();
+      else setUnread(c.unread);
     }).catch(() => { /* leave as-is */ });
-  }, [setUnread]);
+  }, [params, ranged, setUnread, refreshUnread]);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await inboxApi.list({ status, search: search || undefined, page, limit: 20 });
+      const res = await inboxApi.list({ status, search: search || undefined, ...params, page, limit: 20 });
       setMessages(res.items);
       setPages(res.pages);
       setTotal(res.total);
@@ -75,13 +85,13 @@ function Inbox() {
     } finally {
       setLoading(false);
     }
-  }, [status, search, page, error]);
+  }, [status, search, params, page, error]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { loadCounts(); }, [loadCounts]);
 
-  // Reset to page 1 whenever the filter or search changes.
-  useEffect(() => { setPage(1); }, [status, search]);
+  // Reset to page 1 whenever the filter, search or date range changes.
+  useEffect(() => { setPage(1); }, [status, search, params]);
 
   // Debounce the search input.
   const [searchInput, setSearchInput] = useState('');
@@ -187,7 +197,7 @@ function Inbox() {
             </button>
           ))}
         </div>
-        <div className="relative w-full sm:max-w-xs">
+        <div className="relative w-full sm:ms-auto sm:max-w-xs">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input
             type="text"
@@ -197,6 +207,13 @@ function Inbox() {
             className="w-full pl-9 pr-4 py-2 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-rmc-green focus:border-transparent"
           />
         </div>
+        {/* Kept on the row's end edge at every width, so its menu (aligned to that edge) never overflows. */}
+        <DateRangeFilter
+          value={range}
+          onChange={(r) => { setRange(r); setPage(1); }}
+          align="end"
+          className="self-end sm:self-auto"
+        />
       </div>
 
       {/* Table */}

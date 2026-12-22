@@ -425,8 +425,8 @@ export const marriageApi = {
       return data.data ?? data;
     },
 
-    getStats: async (): Promise<AdminStats> => {
-      const { data } = await apiClient.get('/admin/marriage/stats');
+    getStats: async (params?: { dateFrom?: string; dateTo?: string }): Promise<AdminStats> => {
+      const { data } = await apiClient.get('/admin/marriage/stats', { params });
       return data.data ?? data;
     },
 

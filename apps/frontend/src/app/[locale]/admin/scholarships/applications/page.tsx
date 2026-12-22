@@ -7,8 +7,10 @@ import {
   Search, GraduationCap, ChevronRight, RefreshCw, LayoutGrid, List as ListIcon,
 } from 'lucide-react';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
 import { ScholarshipKanbanBoard } from '@/components/admin/scholarship/ScholarshipKanbanBoard';
 import { useAuth } from '@/contexts/AuthContext';
+import { useDateRange } from '@/hooks/useDateRange';
 import { ToastProvider } from '@/components/ui/Toast';
 import {
   type ScholarshipApplication, type ScholarshipApplicationStatus, type ScholarshipProgram,
@@ -16,6 +18,7 @@ import {
   STATUS_COLORS,
 } from '@/lib/scholarshipApi';
 import { scholarshipAdminApi } from '@/lib/scholarshipAdminApi';
+import { ALL_TIME, isAllTime } from '@/lib/dateRange';
 import { cn } from '@/lib/utils';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Permission } from '@/lib/permissions';
@@ -93,8 +96,13 @@ function ApplicationsTab() {
   useEffect(() => {
     scholarshipAdminApi.listPrograms().then(setPrograms).catch(() => setPrograms([]));
   }, []);
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  // When the application was made. The list and the board are both read under
+  // it, so switching view does not change which applications are in play.
+  const { range, setRange, params } = useDateRange();
+
+  // The filter's own handler resets the page too; this covers the range moving
+  // without it — the browser's Back and Forward buttons.
+  useEffect(() => { setPage(1); }, [params]);
 
   const fetchApplications = useCallback(async () => {
     setLoading(true);
@@ -103,8 +111,7 @@ function ApplicationsTab() {
         search: search || undefined,
         status: statusFilter || undefined,
         programId: programFilter || undefined,
-        dateFrom: dateFrom || undefined,
-        dateTo: dateTo || undefined,
+        ...params,
         page,
         limit: 20,
       });
@@ -116,7 +123,7 @@ function ApplicationsTab() {
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, programFilter, dateFrom, dateTo, page]);
+  }, [search, statusFilter, programFilter, params, page]);
 
   useEffect(() => { fetchApplications(); }, [fetchApplications]);
 
@@ -166,6 +173,17 @@ function ApplicationsTab() {
             </div>
           </div>
 
+          {/* Before the two selects rather than after them: its menu opens
+              towards the end of the row, and here there is always something
+              beside it to open over instead of the edge of the page. */}
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-gray-600">Date</p>
+            <DateRangeFilter
+              value={range}
+              onChange={(next) => { setRange(next); setPage(1); }}
+            />
+          </div>
+
           <div>
             <label className="mb-1.5 block text-xs font-medium text-gray-600">Status</label>
             <div className="w-44">
@@ -196,34 +214,14 @@ function ApplicationsTab() {
             </div>
           </div>
 
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-gray-600">From</label>
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rmc-green"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-gray-600">To</label>
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rmc-green"
-            />
-          </div>
-
           {/* Only when something is set — a permanently visible Clear on an
               unfiltered list is a button that does nothing. */}
-          {(search || statusFilter || programFilter || dateFrom || dateTo) && (
+          {(search || statusFilter || programFilter || !isAllTime(range)) && (
             <button
               type="button"
               onClick={() => {
                 setSearch(''); setStatusFilter(''); setProgramFilter('');
-                setDateFrom(''); setDateTo(''); setPage(1);
+                setRange(ALL_TIME); setPage(1);
               }}
               className="rounded-lg px-3 py-2 text-xs font-semibold text-gray-500 transition-colors hover:bg-gray-100"
             >
@@ -251,6 +249,8 @@ function ApplicationsTab() {
           key={programFilter}
           locale={locale}
           programId={programFilter}
+          dateFrom={params.dateFrom}
+          dateTo={params.dateTo}
           canApprove={canApprove}
         />
       )}
