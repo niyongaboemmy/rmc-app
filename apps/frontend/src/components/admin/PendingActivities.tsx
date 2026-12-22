@@ -36,8 +36,11 @@ const TONES = {
  * It shows the same numbers as the sidebar tags (they share one request), and
  * only the sections this user can open. Sections with nothing waiting are left
  * out, so the panel is as long as the work is.
+ *
+ * `columns` caps how many rows sit side by side, for when the panel is given
+ * only part of the page's width.
  */
-export function PendingActivities() {
+export function PendingActivities({ columns = 3 }: { columns?: 2 | 3 } = {}) {
   const t = useTranslations('admin');
   const { locale } = useParams<{ locale: string }>();
   const { hasPermission } = useAuth();
@@ -104,7 +107,7 @@ export function PendingActivities() {
           {t('dashboard.pending.empty')}
         </p>
       ) : (
-        <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+        <ul className={`grid grid-cols-1 sm:grid-cols-2 gap-2 ${columns === 3 ? 'xl:grid-cols-3' : ''}`}>
           {waiting.map(({ key, count, href, icon: Icon, label, hint, tone = 'pending' }) => (
             <li key={key}>
               <Link
