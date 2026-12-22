@@ -2386,7 +2386,8 @@
       "jobs": "Akazi",
       "jobsManage": "Gucunga akazi",
       "jobsApps": "Ubusabe",
-      "jobsReports": "Raporo"
+      "jobsReports": "Raporo",
+      "pendingTag": "{count} bitegereje"
     },
     "topbar": {
       "viewSite": "Reba urubuga",
@@ -2418,6 +2419,30 @@
       "reviewNow": "Suzuma ubu",
       "recentActivity": "Ibikorwa bya vuba",
       "viewAll": "Reba byose",
+      "pending": {
+        "title": "Ibitegereje gukorwa",
+        "subtitle": "Bitegereje icyemezo cy'itsinda ryanyu",
+        "empty": "Nta kintu gitegereje. Byose byarakozwe.",
+        "sections": {
+          "members": "Abanyamuryango biyandikishije",
+          "marriage": "Ubusabe bw'ubukwe",
+          "goodConduct": "Ubusabe bw'imyitwarire myiza",
+          "tenders": "Ubusabe bw'amatumba",
+          "scholarships": "Ubusabe bwa buruse",
+          "jobs": "Ubusabe bw'akazi",
+          "hajj": "Ubusabe bwa Hija",
+          "funeral": "Ubusabe bw'ishyingura",
+          "dawahQuestions": "Ibibazo by'abanyamuryango",
+          "inbox": "Ubutumwa"
+        },
+        "hint": {
+          "approval": "bitegereje kwemezwa",
+          "review": "bitegereje isuzuma",
+          "progress": "biracyakorwa",
+          "answer": "bitegereje igisubizo",
+          "unread": "butarasomwa"
+        }
+      },
       "systemStatus": "Imiterere ya Sisitemu",
       "platformVersion": "RMC Urubuga rwa Dijitali v2.0",
       "action": {

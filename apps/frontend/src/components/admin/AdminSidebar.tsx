@@ -9,6 +9,8 @@ import { useTranslations } from 'next-intl';
 import { useAuth } from '@/contexts/AuthContext';
 import { Permission } from '@/lib/permissions';
 import { useInboxUnread } from '@/contexts/InboxUnreadContext';
+import { usePendingCounts } from '@/contexts/PendingCountsContext';
+import type { PendingSection } from '@/lib/adminOverviewApi';
 import {
   LayoutDashboard, Users, Shield, UserCheck, Landmark, Clock, BarChart2, Settings, ChevronLeft, ChevronRight, ChevronDown, LogOut, BookOpen, X, Heart, Wallet, Inbox, GraduationCap, Mail, HardDrive, Moon, Compass, ShieldCheck, Library, BookMarked, Tags, FileText, MessagesSquare, ClipboardCheck, Briefcase, Award, Building2,
 } from 'lucide-react';
@@ -22,13 +24,19 @@ interface NavItem {
   group: string;
   /** When present, the item renders as an expandable group instead of a link. */
   children?: NavItem[];
+  /**
+   * The work queue this page is where staff clear. Its size is shown as a tag
+   * beside the label. On a group it goes on the child that holds the queue
+   * (the applications list), and the parent sums its children.
+   */
+  pending?: PendingSection;
 }
 
 const NAV_ITEMS: NavItem[] = [
   { key: 'dashboard', href: '/admin',             icon: LayoutDashboard, labelKey: 'sidebar.dashboard', group: 'main'    },
-  { key: 'members',   href: '/admin/members',      icon: UserCheck,       labelKey: 'sidebar.members',   group: 'main',   permission: Permission.MEMBERS_VIEW      },
-  { key: 'marriage',  href: '/admin/marriage',     icon: Heart,           labelKey: 'sidebar.marriage',  group: 'main',   permission: Permission.MARRIAGE_VIEW     },
-  { key: 'goodConduct', href: '/admin/good-conduct', icon: ShieldCheck,   labelKey: 'sidebar.goodConduct', group: 'main', permission: Permission.GOOD_CONDUCT_VIEW },
+  { key: 'members',   href: '/admin/members',      icon: UserCheck,       labelKey: 'sidebar.members',   group: 'main',   permission: Permission.MEMBERS_VIEW,      pending: 'members'     },
+  { key: 'marriage',  href: '/admin/marriage',     icon: Heart,           labelKey: 'sidebar.marriage',  group: 'main',   permission: Permission.MARRIAGE_VIEW,     pending: 'marriage'    },
+  { key: 'goodConduct', href: '/admin/good-conduct', icon: ShieldCheck,   labelKey: 'sidebar.goodConduct', group: 'main', permission: Permission.GOOD_CONDUCT_VIEW, pending: 'goodConduct' },
   // Tenders, Scholarships and Jobs share one shape — the three things an
   // administrator does with each: manage the listings, work the applications,
   // report on them — at /admin/<section>/{manage,applications,reports}. Each
@@ -38,14 +46,14 @@ const NAV_ITEMS: NavItem[] = [
   { key: 'tenders',   href: '/admin/tenders/applications', icon: Briefcase, labelKey: 'sidebar.tenders', group: 'main', permission: Permission.TENDER_VIEW,
     children: [
       { key: 'tendersManage',  href: '/admin/tenders/manage',       icon: FileText,       labelKey: 'sidebar.tendersManage',  group: 'main', permission: Permission.CONTENT_VIEW   },
-      { key: 'tendersApps',    href: '/admin/tenders/applications', icon: ClipboardCheck, labelKey: 'sidebar.tendersApps',    group: 'main', permission: Permission.TENDER_VIEW    },
+      { key: 'tendersApps',    href: '/admin/tenders/applications', icon: ClipboardCheck, labelKey: 'sidebar.tendersApps',    group: 'main', permission: Permission.TENDER_VIEW,    pending: 'tenders' },
       { key: 'tendersReports', href: '/admin/tenders/reports',      icon: BarChart2,      labelKey: 'sidebar.tendersReports', group: 'main', permission: Permission.TENDER_REPORTS },
     ],
   },
   { key: 'scholarship', href: '/admin/scholarships/applications', icon: Award, labelKey: 'sidebar.scholarship', group: 'main', permission: Permission.SCHOLARSHIP_VIEW,
     children: [
       { key: 'scholarshipManage',  href: '/admin/scholarships/manage',       icon: FileText,       labelKey: 'sidebar.scholarshipManage',  group: 'main', permission: Permission.SCHOLARSHIP_VIEW    },
-      { key: 'scholarshipApps',    href: '/admin/scholarships/applications', icon: ClipboardCheck, labelKey: 'sidebar.scholarshipApps',    group: 'main', permission: Permission.SCHOLARSHIP_VIEW    },
+      { key: 'scholarshipApps',    href: '/admin/scholarships/applications', icon: ClipboardCheck, labelKey: 'sidebar.scholarshipApps',    group: 'main', permission: Permission.SCHOLARSHIP_VIEW,    pending: 'scholarships' },
       { key: 'scholarshipReports', href: '/admin/scholarships/reports',      icon: BarChart2,      labelKey: 'sidebar.scholarshipReports', group: 'main', permission: Permission.SCHOLARSHIP_REPORTS },
     ],
   },
@@ -53,7 +61,7 @@ const NAV_ITEMS: NavItem[] = [
   { key: 'jobs', href: '/admin/jobs/applications', icon: Briefcase, labelKey: 'sidebar.jobs', group: 'main', permission: Permission.JOB_APPLICATIONS_VIEW,
     children: [
       { key: 'jobsManage',  href: '/admin/jobs/manage',       icon: FileText,       labelKey: 'sidebar.jobsManage',  group: 'main', permission: Permission.JOB_APPLICATIONS_VIEW },
-      { key: 'jobsApps',    href: '/admin/jobs/applications', icon: ClipboardCheck, labelKey: 'sidebar.jobsApps',    group: 'main', permission: Permission.JOB_APPLICATIONS_VIEW },
+      { key: 'jobsApps',    href: '/admin/jobs/applications', icon: ClipboardCheck, labelKey: 'sidebar.jobsApps',    group: 'main', permission: Permission.JOB_APPLICATIONS_VIEW, pending: 'jobs' },
       { key: 'jobsReports', href: '/admin/jobs/reports',      icon: BarChart2,      labelKey: 'sidebar.jobsReports', group: 'main', permission: Permission.JOB_APPLICATIONS_VIEW },
     ],
   },
@@ -61,8 +69,8 @@ const NAV_ITEMS: NavItem[] = [
   { key: 'schools',   href: '/admin/schools',      icon: GraduationCap,   labelKey: 'sidebar.schools',   group: 'main',   permission: Permission.SCHOOLS_VIEW      },
   { key: 'prayer',    href: '/admin/prayer-times', icon: Clock,           labelKey: 'sidebar.prayer',    group: 'main',   permission: Permission.PRAYER_TIMES_VIEW },
   { key: 'finance',   href: '/admin/donations',    icon: Wallet,          labelKey: 'sidebar.finance',   group: 'main',   permission: Permission.DONATIONS_VIEW    },
-  { key: 'funeral',   href: '/admin/funeral',      icon: Moon,            labelKey: 'sidebar.funeral',   group: 'main',   permission: Permission.FUNERAL_VIEW      },
-  { key: 'hajj',      href: '/admin/hajj',         icon: Compass,         labelKey: 'sidebar.hajj',      group: 'main',   permission: Permission.HAJJ_VIEW         },
+  { key: 'funeral',   href: '/admin/funeral',      icon: Moon,            labelKey: 'sidebar.funeral',   group: 'main',   permission: Permission.FUNERAL_VIEW,      pending: 'funeral'     },
+  { key: 'hajj',      href: '/admin/hajj',         icon: Compass,         labelKey: 'sidebar.hajj',      group: 'main',   permission: Permission.HAJJ_VIEW,         pending: 'hajj'        },
   { key: 'dawah',     href: '/admin/dawah/courses', icon: Library,        labelKey: 'sidebar.dawah',     group: 'content', permission: Permission.DAWAH_VIEW,
     children: [
       { key: 'dawah-courses',    href: '/admin/dawah/courses',    icon: BookOpen,   labelKey: 'dawah.tabs.courses',    group: 'content', permission: Permission.DAWAH_VIEW   },
@@ -84,7 +92,7 @@ const NAV_ITEMS: NavItem[] = [
       // work that no longer divides: reports are gone with member-authored answers, and
       // "all questions" is now just the library with its filter cleared.
       { key: 'discussionsAll',    href: '/admin/dawah/discussions',             icon: MessagesSquare, labelKey: 'sidebar.discussionsAll',    group: 'content', permission: Permission.DISCUSSIONS_VERIFY },
-      { key: 'discussionsReview', href: '/admin/dawah/discussions/submissions', icon: ClipboardCheck, labelKey: 'sidebar.discussionsReview', group: 'content', permission: Permission.DISCUSSIONS_VERIFY },
+      { key: 'discussionsReview', href: '/admin/dawah/discussions/submissions', icon: ClipboardCheck, labelKey: 'sidebar.discussionsReview', group: 'content', permission: Permission.DISCUSSIONS_VERIFY, pending: 'dawahQuestions' },
     ],
   },
   { key: 'inbox',     href: '/admin/inbox',        icon: Inbox,           labelKey: 'sidebar.inbox',     group: 'content', permission: Permission.CONTACT_MESSAGES_VIEW },
@@ -113,13 +121,43 @@ interface SidebarNavItemProps {
   locale: string;
   label: string;
   badge?: number;
+  /** Red for unread messages; amber for work waiting on staff. */
+  badgeTone?: BadgeTone;
+  /** What the number means, for a tooltip and for screen readers. */
+  badgeLabel?: string;
   onMobileClose: () => void;
 }
 
-function SidebarNavItem({ item, active, collapsed, locale, label, badge = 0, onMobileClose }: SidebarNavItemProps) {
+type BadgeTone = 'unread' | 'pending';
+
+const BADGE_TONES: Record<BadgeTone, { pill: string; dot: string }> = {
+  unread: { pill: 'bg-red-500 text-white', dot: 'bg-red-500 text-white' },
+  // Quieter than the inbox's red: most sections have something pending most of
+  // the time, and a sidebar full of red reads as a sidebar full of errors.
+  pending: { pill: 'bg-amber-100 text-amber-800', dot: 'bg-amber-400 text-amber-950' },
+};
+
+const badgeText = (count: number) => (count > 99 ? '99+' : String(count));
+
+/** The count tag on an expanded row. */
+function CountTag({ count, tone, label, className = '' }: { count: number; tone: BadgeTone; label?: string; className?: string }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      title={label}
+      className={`inline-flex shrink-0 items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full text-[10px] font-bold leading-none tabular-nums ${BADGE_TONES[tone].pill} ${className}`}
+    >
+      <span aria-hidden={label ? true : undefined}>{badgeText(count)}</span>
+      {label && <span className="sr-only">{label}</span>}
+    </span>
+  );
+}
+
+function SidebarNavItem({
+  item, active, collapsed, locale, label, badge = 0, badgeTone = 'unread', badgeLabel, onMobileClose,
+}: SidebarNavItemProps) {
   const [tooltipY, setTooltipY] = useState<number | null>(null);
   const Icon = item.icon;
-  const badgeText = badge > 99 ? '99+' : String(badge);
 
   return (
     <li className={collapsed ? 'lg:flex lg:justify-center' : ''}>
@@ -159,19 +197,21 @@ function SidebarNavItem({ item, active, collapsed, locale, label, badge = 0, onM
           {label}
         </span>
 
-        {/* Unread badge — inline pill when expanded */}
-        {badge > 0 && (
-          <span className={`ml-auto inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-none ${
-            collapsed ? 'lg:hidden' : ''
-          }`}>
-            {badgeText}
-          </span>
-        )}
+        {/* Count — inline tag when expanded */}
+        <CountTag
+          count={badge}
+          tone={badgeTone}
+          label={badgeLabel}
+          className={`ms-auto ${collapsed ? 'lg:hidden' : ''}`}
+        />
 
-        {/* Unread badge — dot on the icon when collapsed (lg only) */}
+        {/* Count — dot on the icon when collapsed (lg only) */}
         {badge > 0 && collapsed && (
-          <span className="hidden lg:flex absolute top-0.5 right-0.5 items-center justify-center min-w-[15px] h-[15px] px-0.5 rounded-full bg-red-500 text-white text-[8px] font-bold leading-none ring-2 ring-white">
-            {badgeText}
+          <span
+            aria-hidden="true"
+            className={`hidden lg:flex absolute top-0.5 right-0.5 items-center justify-center min-w-[15px] h-[15px] px-0.5 rounded-full text-[8px] font-bold leading-none ring-2 ring-white ${BADGE_TONES[badgeTone].dot}`}
+          >
+            {badgeText(badge)}
           </span>
         )}
       </Link>
@@ -183,6 +223,7 @@ function SidebarNavItem({ item, active, collapsed, locale, label, badge = 0, onM
           className="fixed z-[99999] -translate-y-1/2 px-2.5 py-1.5 text-[11px] font-semibold bg-gray-900 text-white rounded-lg whitespace-nowrap shadow-xl pointer-events-none hidden lg:block"
         >
           {label}
+          {badge > 0 && badgeLabel ? ` · ${badgeLabel}` : ''}
         </span>,
         document.body,
       )}
@@ -196,6 +237,8 @@ interface SidebarNavGroupProps {
   collapsed: boolean;
   locale: string;
   isActive: (href: string) => boolean;
+  /** How many items are waiting on the queue a nav item owns (0 when it owns none). */
+  pendingFor: (item: NavItem) => number;
   onMobileClose: () => void;
   mounted: boolean;
 }
@@ -206,9 +249,12 @@ interface SidebarNavGroupProps {
  * children, and stays openable/closable by hand otherwise.
  */
 function SidebarNavGroup({
-  item, childrenItems, collapsed, locale, isActive, onMobileClose, mounted,
+  item, childrenItems, collapsed, locale, isActive, pendingFor, onMobileClose, mounted,
 }: SidebarNavGroupProps) {
   const t = useTranslations('admin');
+  // Only the children this user can see are passed in, so the parent's total
+  // never counts a queue the user could not open.
+  const groupPending = childrenItems.reduce((sum, c) => sum + pendingFor(c), 0);
   /**
    * Exactly ONE child highlights, even when sibling routes nest.
    *
@@ -245,6 +291,9 @@ function SidebarNavGroup({
         collapsed={collapsed}
         locale={locale}
         label={t(item.labelKey)}
+        badge={groupPending}
+        badgeTone="pending"
+        badgeLabel={t('sidebar.pendingTag', { count: groupPending })}
         onMobileClose={onMobileClose}
       />
     ) : (
@@ -276,8 +325,18 @@ function SidebarNavGroup({
         <span className={`text-[13px] font-medium truncate ${anyActive ? 'text-rmc-green font-semibold' : ''}`}>
           {t(item.labelKey)}
         </span>
+        {/* Closed, the parent speaks for its children; open, the child carries
+            the tag itself and repeating it here would count the queue twice. */}
+        {!open && (
+          <CountTag
+            count={groupPending}
+            tone="pending"
+            label={t('sidebar.pendingTag', { count: groupPending })}
+            className="ms-auto"
+          />
+        )}
         <ChevronDown
-          className={`ms-auto h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform duration-200 ${
+          className={`${!open && groupPending > 0 ? '' : 'ms-auto'} h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform duration-200 ${
             open ? 'rotate-180' : ''
           }`}
         />
@@ -304,6 +363,12 @@ function SidebarNavGroup({
                   )}
                   <CIcon className="h-4 w-4 shrink-0" />
                   <span className="truncate">{t(c.labelKey)}</span>
+                  <CountTag
+                    count={pendingFor(c)}
+                    tone="pending"
+                    label={t('sidebar.pendingTag', { count: pendingFor(c) })}
+                    className="ms-auto"
+                  />
                 </Link>
               </li>
             );
@@ -327,6 +392,8 @@ export function AdminSidebar({ collapsed, onToggle, mobileOpen, onMobileClose }:
   const pathname = usePathname();
   const { user, hasPermission, logout } = useAuth();
   const { unread: unreadCount } = useInboxUnread();
+  const { counts: pendingCounts } = usePendingCounts();
+  const pendingFor = (item: NavItem) => (item.pending ? pendingCounts[item.pending] ?? 0 : 0);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
@@ -418,6 +485,7 @@ export function AdminSidebar({ collapsed, onToggle, mobileOpen, onMobileClose }:
                         collapsed={collapsed}
                         locale={locale}
                         isActive={isActive}
+                        pendingFor={pendingFor}
                         onMobileClose={onMobileClose}
                         mounted={mounted}
                       />
@@ -431,7 +499,15 @@ export function AdminSidebar({ collapsed, onToggle, mobileOpen, onMobileClose }:
                       collapsed={collapsed}
                       locale={locale}
                       label={t(item.labelKey)}
-                      badge={item.key === 'inbox' ? unreadCount : 0}
+                      // The inbox counts unread messages (red); every other
+                      // section counts work waiting on staff (amber).
+                      {...(item.key === 'inbox'
+                        ? { badge: unreadCount }
+                        : {
+                            badge: pendingFor(item),
+                            badgeTone: 'pending' as const,
+                            badgeLabel: t('sidebar.pendingTag', { count: pendingFor(item) }),
+                          })}
                       onMobileClose={onMobileClose}
                     />
                   ) : (

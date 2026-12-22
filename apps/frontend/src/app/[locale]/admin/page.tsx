@@ -7,6 +7,8 @@ import { useTranslations } from 'next-intl';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/lib/api';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
+import { PendingActivities } from '@/components/admin/PendingActivities';
+import { usePendingCounts } from '@/contexts/PendingCountsContext';
 import {
   Users, UserCheck, Clock, CheckCircle2, XCircle, Landmark,
   TrendingUp, TrendingDown, ArrowUpRight, RefreshCw,
@@ -183,6 +185,7 @@ function AdminDashboardContent() {
   const t = useTranslations('admin');
   const { locale } = useParams<{ locale: string }>();
   const { user } = useAuth();
+  const { refresh: refreshPending } = usePendingCounts();
 
   const [stats, setStats] = useState({ totalMembers: 0, pendingMembers: 0, approvedMembers: 0, rejectedMembers: 0, totalMosques: 0, totalUsers: 0 });
   const [recentActivity, setRecentActivity] = useState<RecentMember[]>([]);
@@ -244,6 +247,7 @@ function AdminDashboardContent() {
   const handleRefresh = async () => {
     setRefreshing(true);
     setCardsVisible(false);
+    refreshPending();
     await fetchStats();
     setRefreshing(false);
   };
@@ -301,6 +305,9 @@ function AdminDashboardContent() {
         ))}
       </div>
 
+      {/* What is waiting on staff, across every section this user can open */}
+      <PendingActivities />
+
       {/* Middle: chart + quick actions */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
 
@@ -347,20 +354,6 @@ function AdminDashboardContent() {
               </Link>
             ))}
           </div>
-
-          {stats.pendingMembers > 0 && (
-            <div className="mt-3 pt-3 border-t border-gray-50">
-              <div className="flex items-center gap-2 p-2.5 bg-amber-50 rounded-lg">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 animate-pulse" />
-                <p className="text-[11px] text-amber-700 font-medium flex-1 min-w-0">
-                  {stats.pendingMembers} applications need review
-                </p>
-                <Link href={`/${locale}/admin/members`} className="text-[11px] text-amber-700 font-semibold hover:underline shrink-0">
-                  Go →
-                </Link>
-              </div>
-            </div>
-          )}
         </div>
       </div>
 

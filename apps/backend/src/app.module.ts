@@ -30,6 +30,7 @@ import { TendersModule } from './tenders/tenders.module';
 import { ContentModule } from './content/content.module';
 import { DonationsModule } from './donations/donations.module';
 import { FinanceModule } from './finance/finance.module';
+import { AdminOverviewModule } from './admin-overview/admin-overview.module';
 import { SubscribersModule } from './subscribers/subscribers.module';
 import { SchoolsModule } from './schools/schools.module';
 import { SocialModule } from './social/social.module';
@@ -82,6 +83,7 @@ import { PermissionsGuard } from './common/guards/permissions.guard';
     ContentModule,
     DonationsModule,
     FinanceModule,
+    AdminOverviewModule,
     SubscribersModule,
     SchoolsModule,
     SocialModule,

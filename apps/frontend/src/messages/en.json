@@ -2386,7 +2386,8 @@
       "jobs": "Jobs",
       "jobsManage": "Manage jobs",
       "jobsApps": "Applications",
-      "jobsReports": "Reports"
+      "jobsReports": "Reports",
+      "pendingTag": "{count} pending"
     },
     "topbar": {
       "viewSite": "View site",
@@ -2418,6 +2419,30 @@
       "reviewNow": "Review now",
       "recentActivity": "Recent Activity",
       "viewAll": "View all",
+      "pending": {
+        "title": "Pending activities",
+        "subtitle": "Waiting for a decision from your team",
+        "empty": "Nothing is waiting. You're all caught up.",
+        "sections": {
+          "members": "Member registrations",
+          "marriage": "Marriage applications",
+          "goodConduct": "Good conduct requests",
+          "tenders": "Tender applications",
+          "scholarships": "Scholarship applications",
+          "jobs": "Job applications",
+          "hajj": "Hajj applications",
+          "funeral": "Funeral requests",
+          "dawahQuestions": "Member questions",
+          "inbox": "Inbox messages"
+        },
+        "hint": {
+          "approval": "awaiting approval",
+          "review": "awaiting review",
+          "progress": "in progress",
+          "answer": "awaiting an answer",
+          "unread": "unread"
+        }
+      },
       "systemStatus": "System Status",
       "platformVersion": "RMC Digital Platform v2.0",
       "action": {

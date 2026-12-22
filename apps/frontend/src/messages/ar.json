@@ -2386,7 +2386,8 @@
       "jobs": "الوظائف",
       "jobsManage": "إدارة الوظائف",
       "jobsApps": "الطلبات",
-      "jobsReports": "التقارير"
+      "jobsReports": "التقارير",
+      "pendingTag": "{count} في الانتظار"
     },
     "topbar": {
       "viewSite": "عرض الموقع",
@@ -2418,6 +2419,30 @@
       "reviewNow": "مراجعة الآن",
       "recentActivity": "النشاط الأخير",
       "viewAll": "عرض الكل",
+      "pending": {
+        "title": "الأنشطة المعلّقة",
+        "subtitle": "في انتظار قرار من فريقكم",
+        "empty": "لا شيء في الانتظار. أنجزتم كل شيء.",
+        "sections": {
+          "members": "تسجيلات الأعضاء",
+          "marriage": "طلبات الزواج",
+          "goodConduct": "طلبات حسن السلوك",
+          "tenders": "طلبات المناقصات",
+          "scholarships": "طلبات المنح الدراسية",
+          "jobs": "طلبات الوظائف",
+          "hajj": "طلبات الحج",
+          "funeral": "طلبات الجنازة",
+          "dawahQuestions": "أسئلة الأعضاء",
+          "inbox": "الرسائل"
+        },
+        "hint": {
+          "approval": "في انتظار الموافقة",
+          "review": "في انتظار المراجعة",
+          "progress": "قيد التنفيذ",
+          "answer": "في انتظار الإجابة",
+          "unread": "غير مقروءة"
+        }
+      },
       "systemStatus": "حالة النظام",
       "platformVersion": "منصة RMC الرقمية v2.0",
       "action": {
