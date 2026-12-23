@@ -8,38 +8,26 @@ import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { DateRangeFilter } from '@/components/admin/DateRangeFilter';
 import { PendingActivities } from '@/components/admin/PendingActivities';
 import { TimeSeriesChart } from '@/components/admin/charts/TimeSeriesChart';
-import { OutcomeBar, OutcomeLegend, sumOutcomes, type OutcomeLabels } from '@/components/admin/charts/OutcomeBar';
-import { Sparkline } from '@/components/admin/charts/Sparkline';
-import { bucketTitle, formatCompact, formatHeadline, formatNumber, sumSeries } from '@/components/admin/charts/chartTheme';
+import { OutcomeBar, OutcomeLegend, type OutcomeLabels } from '@/components/admin/charts/OutcomeBar';
+import { bucketTitle, formatCompact, formatNumber } from '@/components/admin/charts/chartTheme';
 import { ActivityFeed } from '@/components/admin/dashboard/ActivityFeed';
-import { LiveBand } from '@/components/admin/dashboard/LiveBand';
+import { HeadlineBand } from '@/components/admin/dashboard/HeadlineBand';
 import { SECTIONS } from '@/components/admin/dashboard/sections';
+import { requestTotals } from '@/components/admin/dashboard/totals';
 import { useDashboardData } from '@/components/admin/dashboard/useDashboardData';
 import {
-  ChartCard, Delta, Figure, KpiTile, Registers, ServiceCard, SystemStatus, type RegisterRow,
+  ChartCard, Figure, Registers, ServiceCard, SystemStatus, type RegisterRow,
 } from '@/components/admin/dashboard/widgets';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePendingCounts } from '@/contexts/PendingCountsContext';
 import { useDateRange } from '@/hooks/useDateRange';
-import { PENDING_SECTIONS, type OverviewSummary } from '@/lib/adminOverviewApi';
-import { customRange, formatRange, hrefWithRange, isAllTime, presetRange, type DateRange } from '@/lib/dateRange';
+import type { OverviewSummary } from '@/lib/adminOverviewApi';
+import { customRange, hrefWithRange, isAllTime, presetRange, type DateRange } from '@/lib/dateRange';
 import { Permission } from '@/lib/permissions';
-
-const TILE_COLUMNS: Record<number, string> = {
-  1: 'lg:grid-cols-1',
-  2: 'lg:grid-cols-2',
-  3: 'lg:grid-cols-3',
-  4: 'lg:grid-cols-4',
-};
 
 function PeriodSkeleton() {
   return (
     <div className="space-y-4" aria-hidden="true">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-[116px] animate-pulse rounded-2xl bg-gray-100 motion-reduce:animate-none" />
-        ))}
-      </div>
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="h-[320px] animate-pulse rounded-2xl bg-gray-100 motion-reduce:animate-none lg:col-span-2" />
         <div className="h-[320px] animate-pulse rounded-2xl bg-gray-100 motion-reduce:animate-none" />
@@ -56,7 +44,7 @@ interface PeriodProps {
   canOpenReports: boolean;
 }
 
-/** Everything that is scoped by the date filter. */
+/** The charts, the service cards and the registers for the chosen dates. The headline figures are in the band above. */
 function Period({ locale, summary, range, canOpenReports }: PeriodProps) {
   const t = useTranslations('admin');
   const { bucket, buckets } = summary.range;
@@ -69,15 +57,7 @@ function Period({ locale, summary, range, canOpenReports }: PeriodProps) {
   const allServices = (span?: { from: string; to: string }) =>
     canOpenReports ? (span ? openDays('/admin/reports', span) : open('/admin/reports')) : '#dashboard-services';
 
-  const services = PENDING_SECTIONS.flatMap((key) => {
-    const service = summary.services[key];
-    return service ? [{ key, service }] : [];
-  });
-  const received = services.reduce((sum, { service }) => sum + service.received, 0);
-  const previous = services.reduce((sum, { service }) => sum + service.previous, 0);
-  const requestSeries = sumSeries(services.map(({ service }) => service.series), buckets.length);
-  const outcomes = sumOutcomes(services.map(({ service }) => service.outcomes));
-  const decided = outcomes.approved + outcomes.rejected;
+  const { services, received, series: requestSeries, outcomes } = requestTotals(summary);
 
   const outcomeLabels: OutcomeLabels = {
     awaiting: t('dashboard.outcomes.awaiting'),
@@ -87,7 +67,7 @@ function Period({ locale, summary, range, canOpenReports }: PeriodProps) {
     rejected: t('dashboard.outcomes.rejected'),
   };
 
-  const { donations, inbox, directory } = summary;
+  const { donations, directory } = summary;
   const money = (value: number) => `${donations?.currency ?? 'RWF'} ${formatNumber(value, locale)}`;
 
   const registers: RegisterRow[] = [];
@@ -114,67 +94,10 @@ function Period({ locale, summary, range, canOpenReports }: PeriodProps) {
     registers.push({ key: 'subscribers', href: open('/admin/subscribers'), icon: Mail, label: t('sidebar.subscribers'), total: directory.subscribers.total, added: directory.subscribers.added });
   }
 
-  const tiles = (services.length > 0 ? 2 : 0) + (donations ? 1 : 0) + (inbox ? 1 : 0);
   const periodHead = t('dashboard.chart.period');
 
   return (
     <div className="space-y-4">
-      {tiles > 0 && (
-        <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${TILE_COLUMNS[tiles]}`}>
-          {services.length > 0 && (
-            <>
-              <KpiTile
-                href={allServices()}
-                label={t('dashboard.kpi.requests')}
-                value={formatNumber(received, locale)}
-                visual={<Sparkline values={requestSeries} width={72} height={24} />}
-              >
-                <Delta current={received} previous={previous} />
-                {t('dashboard.delta.vsPrevious')}
-              </KpiTile>
-              <KpiTile
-                href={allServices()}
-                label={t('dashboard.kpi.decided')}
-                value={received > 0 ? `${Math.round((decided / received) * 100)}%` : '—'}
-              >
-                <div className="w-full">
-                  <OutcomeBar outcomes={outcomes} labels={outcomeLabels} locale={locale} />
-                  <p className="mt-1.5">
-                    {t('dashboard.kpi.decidedOf', {
-                      decided: formatNumber(decided, locale),
-                      total: formatNumber(received, locale),
-                    })}
-                  </p>
-                </div>
-              </KpiTile>
-            </>
-          )}
-          {donations && (
-            <KpiTile
-              href={open(SECTIONS.donations.href)}
-              label={t('dashboard.kpi.donations')}
-              unit={donations.currency}
-              value={formatHeadline(donations.received, locale)}
-              visual={<Sparkline values={donations.series} width={72} height={24} />}
-            >
-              <Delta current={donations.received} previous={donations.previousReceived} moreIsGood />
-              {t('dashboard.delta.vsPrevious')}
-            </KpiTile>
-          )}
-          {inbox && (
-            <KpiTile
-              href={open(SECTIONS.inbox.href)}
-              label={t('dashboard.kpi.messages')}
-              value={formatNumber(inbox.received, locale)}
-              visual={<Sparkline values={inbox.series} width={72} height={24} />}
-            >
-              <Delta current={inbox.received} previous={inbox.previous} />
-              {t('dashboard.delta.vsPrevious')}
-            </KpiTile>
-          )}
-        </div>
-      )}
-
       {services.length > 0 && (
         <>
           <div className="grid gap-4 lg:grid-cols-3">
@@ -305,32 +228,61 @@ function AdminDashboardContent() {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+      {/* The dates sit at the top because everything under them follows them; on a
+          wide screen the bar stays in view while the page scrolls. */}
+      <header className="-mx-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 sm:-mx-5 sm:px-5 lg:sticky lg:top-0 lg:z-20 lg:-mt-2 lg:border-b lg:border-gray-200/70 lg:bg-gray-50 lg:py-2.5">
+        <div className="min-w-0">
           <h1 className="text-lg font-semibold text-gray-900 sm:text-xl">
             {user?.firstName ? `${greeting}, ${user.firstName}` : greeting}
           </h1>
           <p className="mt-0.5 text-[12.5px] text-gray-500">{t('dashboard.subtitle')}</p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            refresh();
-            refreshPending();
-          }}
-          disabled={busy}
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-[12.5px] font-medium text-gray-700 transition-colors hover:border-gray-300 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rmc-green/40 disabled:opacity-60"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-          {t('dashboard.refresh')}
-        </button>
+        {/* Refresh first, dates last: the list of dates opens from the right edge, and
+            on a phone this row is the full width, so it never runs off the screen. */}
+        <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
+          <button
+            type="button"
+            onClick={() => {
+              refresh();
+              refreshPending();
+            }}
+            disabled={busy}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-[12.5px] font-medium text-gray-700 transition-colors hover:border-gray-300 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rmc-green/40 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+            {t('dashboard.refresh')}
+          </button>
+          <DateRangeFilter value={range} onChange={setRange} allowAll={false} align="end" />
+        </div>
       </header>
 
-      {/* Now: refreshes by itself and ignores the date filter below. */}
-      <LiveBand locale={locale} live={live} liveAt={liveAt} stale={liveStale} canOpenReports={canOpenReports} />
+      {status === 'error' && !summary ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-100 bg-red-50 px-4 py-3.5">
+          <p className="text-[13px] text-red-800">{t('dashboard.period.error')}</p>
+          <button
+            type="button"
+            onClick={refresh}
+            className="h-8 rounded-lg bg-white px-3 text-[12.5px] font-semibold text-red-800 ring-1 ring-red-200 transition-colors hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+          >
+            {t('dashboard.period.retry')}
+          </button>
+        </div>
+      ) : (
+        <HeadlineBand
+          locale={locale}
+          summary={summary}
+          live={live}
+          liveAt={liveAt}
+          stale={liveStale}
+          range={range}
+          canOpenReports={canOpenReports}
+          refreshing={status === 'refreshing'}
+        />
+      )}
 
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-stretch">
-        <div className="empty:hidden lg:w-[58%] [&>section]:h-full">
+      {/* What is waiting and what has just come in: true this minute, whatever the dates. */}
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-stretch">
+        <div className="empty:hidden xl:w-[58%] [&>section]:h-full">
           <PendingActivities columns={2} />
         </div>
         <div className="min-w-0 flex-1 [&>section]:h-full">
@@ -338,47 +290,16 @@ function AdminDashboardContent() {
         </div>
       </div>
 
-      {/* The period: one filter, above everything it scopes, in view while scrolling. */}
-      <section aria-labelledby="dashboard-period" className="space-y-4">
-        <div className="sticky top-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-gray-200/70 bg-gray-50/95 px-4 py-2.5 backdrop-blur sm:-mx-5 sm:px-5">
-          <div className="min-w-0">
-            <h2 id="dashboard-period" className="text-[15px] font-semibold text-gray-900">
-              {t('dashboard.period.title')}
-            </h2>
-            <p className="mt-0.5 truncate text-[11.5px] text-gray-500">
-              {summary
-                ? t('dashboard.period.compared', {
-                    range: formatRange(summary.range, locale),
-                    previous: formatRange({ from: summary.range.previousFrom, to: summary.range.previousTo }, locale),
-                  })
-                : t('dashboard.period.subtitle')}
-            </p>
-          </div>
-          <DateRangeFilter value={range} onChange={setRange} allowAll={false} align="end" />
+      {summary ? (
+        <div
+          aria-busy={status === 'refreshing'}
+          className={`transition-opacity duration-200 ${status === 'refreshing' ? 'opacity-60' : ''}`}
+        >
+          <Period locale={locale} summary={summary} range={range} canOpenReports={canOpenReports} />
         </div>
-
-        {summary ? (
-          <div
-            aria-busy={status === 'refreshing'}
-            className={`transition-opacity duration-200 ${status === 'refreshing' ? 'opacity-60' : ''}`}
-          >
-            <Period locale={locale} summary={summary} range={range} canOpenReports={canOpenReports} />
-          </div>
-        ) : status === 'error' ? (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-100 bg-red-50 px-4 py-3.5">
-            <p className="text-[13px] text-red-800">{t('dashboard.period.error')}</p>
-            <button
-              type="button"
-              onClick={refresh}
-              className="h-8 rounded-lg bg-white px-3 text-[12.5px] font-semibold text-red-800 ring-1 ring-red-200 transition-colors hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
-            >
-              {t('dashboard.period.retry')}
-            </button>
-          </div>
-        ) : (
-          <PeriodSkeleton />
-        )}
-      </section>
+      ) : status === 'error' ? null : (
+        <PeriodSkeleton />
+      )}
 
       <SystemStatus locale={locale} health={health} />
     </div>

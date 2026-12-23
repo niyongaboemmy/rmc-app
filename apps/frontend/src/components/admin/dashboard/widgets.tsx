@@ -25,10 +25,12 @@ interface DeltaProps {
    * neither good nor bad — it is workload — so those stay grey.
    */
   moreIsGood?: boolean;
+  /** Drawn on the dark green band rather than on a white card. */
+  onDark?: boolean;
 }
 
 /** "+12%", with an arrow: never colour alone, and no colour at all unless a direction is good news. */
-export function Delta({ current, previous, moreIsGood = false }: DeltaProps) {
+export function Delta({ current, previous, moreIsGood = false, onDark = false }: DeltaProps) {
   const t = useTranslations('admin.dashboard.delta');
   const change = percentChange(current, previous);
 
@@ -46,8 +48,14 @@ export function Delta({ current, previous, moreIsGood = false }: DeltaProps) {
     direction = change > 0 ? 'up' : 'down';
   }
 
-  const tone =
-    !moreIsGood || direction === 'flat'
+  const neutral = !moreIsGood || direction === 'flat';
+  const tone = onDark
+    ? neutral
+      ? 'bg-white/15 text-white'
+      : direction === 'up'
+        ? 'bg-emerald-300/25 text-emerald-50'
+        : 'bg-red-300/30 text-red-50'
+    : neutral
       ? 'bg-gray-100 text-gray-600'
       : direction === 'up'
         ? 'bg-emerald-50 text-emerald-700'
@@ -59,41 +67,6 @@ export function Delta({ current, previous, moreIsGood = false }: DeltaProps) {
       {/* Left to right even in Arabic, or "+12%" comes out as "%12+". */}
       <span dir="ltr">{text}</span>
     </span>
-  );
-}
-
-// ── Headline figure ───────────────────────────────────────────────────────────
-
-interface KpiTileProps {
-  href: string;
-  label: string;
-  value: string;
-  /** Small print after the value: a currency, a unit. */
-  unit?: string;
-  /** The line under the value: a delta and what it is against, or a breakdown. */
-  children: ReactNode;
-  /** A sparkline, set beside the value. */
-  visual?: ReactNode;
-}
-
-export function KpiTile({ href, label, value, unit, children, visual }: KpiTileProps) {
-  return (
-    <Link href={href} className={`group block p-4 ${CARD_LINK}`}>
-      <div className="flex items-center justify-between gap-2 text-[12.5px] text-gray-500">
-        {label}
-        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-gray-300 transition-colors group-hover:text-gray-600 rtl:-scale-x-100" />
-      </div>
-      <div className="mt-2 flex h-[30px] items-end justify-between gap-3">
-        <div className="flex min-w-0 items-baseline gap-1.5">
-          {unit && <span className="text-[12px] font-semibold text-gray-500">{unit}</span>}
-          <span className="text-[26px] font-bold leading-none text-gray-900">{value}</span>
-        </div>
-        {visual}
-      </div>
-      <div className="mt-3 flex min-h-[24px] flex-wrap items-center gap-x-1.5 gap-y-1 text-[11.5px] text-gray-500">
-        {children}
-      </div>
-    </Link>
   );
 }
 

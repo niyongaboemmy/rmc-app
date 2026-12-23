@@ -118,7 +118,7 @@ export function PendingActivities({ columns = 3 }: { columns?: 2 | 3 } = {}) {
                   <Icon className="h-4 w-4" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-medium text-gray-800">{label}</span>
+                  <span className="block text-[13px] font-medium leading-snug text-gray-800">{label}</span>
                   <span className="block truncate text-[11px] text-gray-400">{hint}</span>
                 </span>
                 <span className={`inline-flex h-6 min-w-[24px] shrink-0 items-center justify-center rounded-full px-2 text-[12px] font-bold tabular-nums ${TONES[tone].tag}`}>
