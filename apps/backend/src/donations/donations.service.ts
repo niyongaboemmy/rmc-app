@@ -81,6 +81,22 @@ export function txnRef(id: string): string {
   return `TXN-${id.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
 }
 
+/**
+ * What anyone holding a receipt number may be told about it.
+ *
+ * Deliberately nothing about the donor: the number is printed on a document
+ * that gets forwarded, photographed and filed, and the QR code on it opens a
+ * page with no login in front of it.
+ */
+export interface ReceiptVerification {
+  reference: string;
+  total: number;
+  currency: string;
+  /** How many gifts the one payment covered. */
+  gifts: number;
+  paidAt: Date;
+}
+
 /** Whitelist of sortable columns for the admin donations list. */
 const DONATION_SORT_COLUMNS: Record<string, string> = {
   date: 'donation.donatedAt',
@@ -615,6 +631,39 @@ export class DonationsService {
     return {
       status: result.status === 'SUCCESSFUL' ? DonationStatus.COMPLETED : DonationStatus.FAILED,
       promptSent: false,
+    };
+  }
+
+  /**
+   * Confirms that a donation receipt is genuine — what the QR code on the
+   * receipt leads to.
+   *
+   * A receipt is only ever issued for a confirmed payment, so that is the only
+   * thing this confirms. A basket that is unpaid, failed or refunded answers
+   * exactly like a number that was never issued: the route is public, and
+   * "that number exists but was not paid" is not for a stranger to learn.
+   */
+  async verifyReceipt(reference: string): Promise<ReceiptVerification> {
+    const ref = (reference ?? '').trim();
+    // Longer than the column: it cannot match, so it is not worth a query.
+    const basket =
+      ref && ref.length <= 100
+        ? await this.donations.find({ where: { paymentReference: ref } })
+        : [];
+    if (basket.length === 0 || basket.some((d) => d.status !== DonationStatus.COMPLETED)) {
+      throw new NotFoundException('Receipt not found');
+    }
+
+    return {
+      reference: ref,
+      // `decimal` columns come back from Postgres as strings.
+      total: basket.reduce((sum, d) => sum + Number(d.amount), 0),
+      currency: basket[0].currency,
+      gifts: basket.length,
+      paidAt: basket.reduce(
+        (first, d) => (d.donatedAt < first ? d.donatedAt : first),
+        basket[0].donatedAt,
+      ),
     };
   }
 

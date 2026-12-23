@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { resyncSheetWhenItOpens } from './iremboSheetSelection';
 
 /** What the backend hands us after creating an invoice. */
 export interface IremboInvoiceHandle {
@@ -152,11 +153,14 @@ export function useIremboPayment(options: UseIremboPaymentOptions) {
   const [phase, setPhase] = useState<IremboPaymentPhase>('idle');
   const [error, setError] = useState<string | null>(null);
   const cancelled = useRef(false);
+  /** Stops the wait for a sheet that has been asked for but has not opened yet. */
+  const stopSheetWatch = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     cancelled.current = false;
     return () => {
       cancelled.current = true;
+      stopSheetWatch.current();
     };
   }, []);
 
@@ -246,6 +250,10 @@ export function useIremboPayment(options: UseIremboPaymentOptions) {
             void confirm(invoice.transactionId);
           },
         });
+        // The sheet can come back holding a method from the last time it was
+        // open — see iremboSheetSelection.
+        stopSheetWatch.current();
+        stopSheetWatch.current = resyncSheetWhenItOpens();
       } catch (err) {
         setPhase('failed');
         const message = (err as Error).message || 'Could not open the payment window.';

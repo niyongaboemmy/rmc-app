@@ -213,6 +213,19 @@ export interface DonationCartResult {
   message: string;
 }
 
+/**
+ * What the public check says about a receipt. Nothing about the donor: the page
+ * it feeds is open to anyone who has the receipt in their hands.
+ */
+export interface ReceiptVerification {
+  reference: string;
+  total: number;
+  currency: string;
+  /** How many gifts the one payment covered. */
+  gifts: number;
+  paidAt: string;
+}
+
 export const donationsApi = {
   // Public
   listCampaigns: async (): Promise<PublicCampaign[]> => {
@@ -257,6 +270,25 @@ export const donationsApi = {
     try {
       const { data } = await apiClient.post(
         `/donations/cart/${encodeURIComponent(transactionId)}/prompt`,
+      );
+      return data.data ?? data;
+    } catch (err) {
+      if (isAxiosError(err) && err.response?.status === 404) return null;
+      throw err;
+    }
+  },
+
+  /**
+   * Looks a receipt number up — the page behind the QR code on a receipt.
+   *
+   * Null means the backend knows no paid donation under that number. Any other
+   * failure is thrown: "we could not check" must never be shown as "this
+   * receipt is not genuine".
+   */
+  verifyReceipt: async (reference: string): Promise<ReceiptVerification | null> => {
+    try {
+      const { data } = await apiClient.get(
+        `/donations/receipts/${encodeURIComponent(reference)}`,
       );
       return data.data ?? data;
     } catch (err) {

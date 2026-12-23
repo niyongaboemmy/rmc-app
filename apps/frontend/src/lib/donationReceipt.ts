@@ -1,4 +1,5 @@
 import { PDFDocument, PDFFont, PDFImage, PDFPage, StandardFonts, rgb } from 'pdf-lib';
+import * as QRCode from 'qrcode';
 
 // ────────────────────────────────────────────────────────────────────────────
 // Donation receipt — drawn client-side with pdf-lib, like the RMC certificates.
@@ -66,6 +67,10 @@ export interface DonationReceiptLabels {
   thanks: string;
   statement: string;
   generated: string;
+  /** The heading beside the QR code, e.g. "Scan to verify". */
+  scanToVerify: string;
+  /** One sentence under it saying what scanning does. */
+  verifyHint: string;
 }
 
 export interface DonationReceiptData {
@@ -84,6 +89,52 @@ export interface DonationReceiptData {
   labels: DonationReceiptLabels;
   /** The official logo as PNG bytes. Omitted, the letterhead is text only. */
   logoPng?: Uint8Array;
+  /**
+   * The public page that confirms this receipt, printed as a QR code. Leave it
+   * out when the reference is not one the back office can look up: a code that
+   * opens "receipt not found" makes a genuine receipt look forged.
+   */
+  verifyUrl?: string;
+}
+
+// ── QR code ─────────────────────────────────────────────────────────────────
+
+export interface QrShape {
+  /** Modules per side. */
+  size: number;
+  /** Every dark module, as SVG path data in module units (y pointing down). */
+  path: string;
+}
+
+/**
+ * The QR code for `text` as one vector outline.
+ *
+ * Drawn as squares rather than embedded as a picture: it stays sharp at any
+ * zoom and on any printer, and it needs no canvas — the route the certificates
+ * take, which jsdom and some in-app browsers do not have. A run of dark modules
+ * becomes one rectangle, and all of them one path, so a viewer fills them as a
+ * single shape with no hairlines between neighbours.
+ *
+ * Medium error correction: a receipt gets folded, stamped and photocopied.
+ */
+export function qrShape(text: string): QrShape {
+  const { modules } = QRCode.create(text, { errorCorrectionLevel: 'M' });
+  const { size, data } = modules;
+  const runs: string[] = [];
+  for (let row = 0; row < size; row += 1) {
+    let col = 0;
+    while (col < size) {
+      if (!data[row * size + col]) {
+        col += 1;
+        continue;
+      }
+      let end = col;
+      while (end < size && data[row * size + end]) end += 1;
+      runs.push(`M ${col} ${row} h ${end - col} v 1 h ${col - end} z`);
+      col = end;
+    }
+  }
+  return { size, path: runs.join(' ') };
 }
 
 // ── Text that the standard fonts can and cannot draw ────────────────────────
@@ -466,6 +517,17 @@ class Painter {
   image(image: PDFImage, x: number, yTop: number, width: number, height: number) {
     this.page.drawImage(image, { x, y: fromTop(yTop + height), width, height });
   }
+
+  /** A QR code `width` points across, its top-left corner at (x, yTop). */
+  qr(shape: QrShape, x: number, yTop: number, width: number, color: Rgb) {
+    this.page.drawSvgPath(shape.path, {
+      x,
+      y: fromTop(yTop),
+      scale: width / shape.size,
+      color: pdfColor(color),
+      borderWidth: 0,
+    });
+  }
 }
 
 // ── Layout ──────────────────────────────────────────────────────────────────
@@ -503,6 +565,15 @@ export async function buildDonationReceipt(data: DonationReceiptData): Promise<U
     data.methodName,
     data.dateStr,
   ]);
+
+  let qr: QrShape | undefined;
+  if (data.verifyUrl?.trim()) {
+    try {
+      qr = qrShape(data.verifyUrl.trim());
+    } catch {
+      // Too long to encode, say. The receipt is still a receipt without it.
+    }
+  }
 
   let logo: PDFImage | undefined;
   if (data.logoPng) {
@@ -764,16 +835,62 @@ export async function buildDonationReceipt(data: DonationReceiptData): Promise<U
     p.rule(M, right, y);
   }
 
-  // ── Total, then thanks ────────────────────────────────────────────────────
+  // ── Total and the code that verifies it, then thanks ──────────────────────
   const TOTAL_W = 280;
   const TOTAL_H = 50;
+  const totalX = right - TOTAL_W;
+  // About an inch: comfortably read by a phone from a printed page.
+  const QR_SIZE = 72;
+  const HINT_SIZE = 8;
+  const HINT_LEADING = 11;
+  // The code sits in the room to the left of the total, its caption beside it.
+  const captionX = M + QR_SIZE + 12;
+  const captionWidth = totalX - 14 - captionX;
+  const hintLines = qr ? p.wrap(labels.verifyHint, HINT_SIZE, 'regular', captionWidth) : [];
+  // Heading, a gap, then the hint — measured from the top of the heading's
+  // capitals to the last baseline.
+  const captionHeight = 6 + (hintLines.length ? 4 + hintLines.length * HINT_LEADING : 0);
+  // A long hint in another language makes the row taller; it is never cut.
+  const rowHeight = qr ? Math.max(TOTAL_H, QR_SIZE, captionHeight) : TOTAL_H;
+
   const thanksLines = p.wrap(labels.thanks, 10.5, 'italic', 420);
   const statementLines = p.wrap(labels.statement, 8.5, 'regular', 420);
-  const closingHeight = 16 + TOTAL_H + 34 + thanksLines.length * 15 + 6 + statementLines.length * 12.5;
+  const closingHeight = 16 + rowHeight + 34 + thanksLines.length * 15 + 6 + statementLines.length * 12.5;
   if (y + closingHeight > BODY_BOTTOM) y = await addPage(false);
 
   y += 16;
-  const totalX = right - TOTAL_W;
+  const rowTop = y;
+
+  if (qr) {
+    // The page margin, the gap to the caption and the space above and below are
+    // the code's quiet zone: nothing is drawn within four modules of it, which
+    // is what a scanner needs clear.
+    p.qr(qr, M, rowTop + (rowHeight - QR_SIZE) / 2, QR_SIZE, GREEN_DEEP);
+    let captionY = rowTop + (rowHeight - captionHeight) / 2 + 6;
+    await p.text(labels.scanToVerify.toUpperCase(), {
+      x: captionX,
+      y: captionY,
+      size: 7.5,
+      weight: 'bold',
+      color: GREEN_DARK,
+      tracking: 0.9,
+      maxWidth: captionWidth,
+    });
+    captionY += 4;
+    for (const line of hintLines) {
+      captionY += HINT_LEADING;
+      await p.text(line, {
+        x: captionX,
+        y: captionY,
+        size: HINT_SIZE,
+        color: MUTED,
+        maxWidth: captionWidth,
+      });
+    }
+  }
+
+  // The total keeps its own height, centred in the row beside the taller code.
+  y = rowTop + (rowHeight - TOTAL_H) / 2;
   p.rect(totalX, y, TOTAL_W, TOTAL_H, GREEN_DEEP);
   p.rect(totalX, y, 4, TOTAL_H, GOLD);
   // The amount is the point of the box: it takes what it needs, up to a limit,
@@ -799,7 +916,7 @@ export async function buildDonationReceipt(data: DonationReceiptData): Promise<U
     align: 'right',
     maxWidth: totalWidth,
   });
-  y += TOTAL_H + 34;
+  y = rowTop + rowHeight + 34;
 
   y = await p.paragraph(labels.thanks, {
     x: PAGE_W / 2,

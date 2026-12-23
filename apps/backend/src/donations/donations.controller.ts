@@ -49,6 +49,21 @@ export class DonationsController {
     return this.service.resendCartPrompt(transactionId);
   }
 
+  // Declared before `:id/status`, which would otherwise claim the path.
+  // Rationed: a receipt is checked once or twice, and the number is not meant
+  // to be guessed at.
+  @Get('receipts/:reference')
+  @Public()
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ApiOperation({
+    summary: 'Public authenticity check for a donation receipt (no donor details)',
+  })
+  verifyReceipt(
+    @Param('reference') reference: string,
+  ): ReturnType<DonationsService['verifyReceipt']> {
+    return this.service.verifyReceipt(reference);
+  }
+
   @Get(':id/status')
   @Public()
   @ApiOperation({
