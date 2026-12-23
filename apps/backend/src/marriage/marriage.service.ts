@@ -39,6 +39,7 @@ import { PaymentSettingsService } from '../payment-settings/payment-settings.ser
 import { PaymentTypeKey } from '../payment-settings/entities/payment-type.entity';
 import { PaymentGatewayService } from '../payments/payment-gateway.service';
 import { PaymentStatusResult, gatewayReference } from '../payments/payment-gateway.port';
+import { realMarriagePaymentSql } from '../payments/real-payments';
 import { applyDateRange } from '../common/utils/date-range';
 
 // Fallback constants — used if DB rates are not yet configured
@@ -613,6 +614,11 @@ export class MarriageService {
     order?: string;
     page?: number;
     limit?: number;
+    /**
+     * The Finance page's view: leave out applications whose payment was a test.
+     * The marriage desk itself lists every application, so this is opt-in.
+     */
+    realPaymentsOnly?: boolean;
   }) {
     const {
       status,
@@ -625,6 +631,7 @@ export class MarriageService {
       order,
       page = 1,
       limit = 20,
+      realPaymentsOnly,
     } = filters;
 
     const SORT_COLUMNS: Record<string, string> = {
@@ -648,6 +655,7 @@ export class MarriageService {
     if (status) qb.andWhere('app.status = :status', { status });
     if (paymentStatus) qb.andWhere('app.paymentStatus = :paymentStatus', { paymentStatus });
     if (venueType) qb.andWhere('app.venueType = :venueType', { venueType });
+    if (realPaymentsOnly) qb.andWhere(realMarriagePaymentSql('app'));
     applyDateRange(qb, 'app.createdAt', { dateFrom, dateTo });
     if (search) {
       qb.andWhere(
@@ -1060,19 +1068,33 @@ export class MarriageService {
   /**
    * Totals for the service, optionally narrowed to applications created in a
    * date range — the same slice the applications list shows for that range.
+   *
+   * `revenue` is money, so it never counts a fee that was paid as a test (see
+   * real-payments.ts). The counts cover every application unless
+   * `realPaymentsOnly` asks for the Finance page's view, where they must agree
+   * with the list beside them.
    */
-  async adminGetStats(filters: { dateFrom?: string; dateTo?: string } = {}) {
-    const inRange = () =>
-      applyDateRange(this.applicationRepo.createQueryBuilder('app'), 'app.createdAt', filters);
+  async adminGetStats(
+    filters: { dateFrom?: string; dateTo?: string; realPaymentsOnly?: boolean } = {},
+  ) {
+    const inRange = (realPaymentsOnly: boolean) => {
+      const qb = applyDateRange(
+        this.applicationRepo.createQueryBuilder('app'),
+        'app.createdAt',
+        filters,
+      );
+      return realPaymentsOnly ? qb.andWhere(realMarriagePaymentSql('app')) : qb;
+    };
+    const counted = () => inRange(filters.realPaymentsOnly === true);
 
-    const total = await inRange().getCount();
-    const byStatus = await inRange()
+    const total = await counted().getCount();
+    const byStatus = await counted()
       .select('app.status', 'status')
       .addSelect('COUNT(*)', 'count')
       .groupBy('app.status')
       .getRawMany();
 
-    const revenue = await inRange()
+    const revenue = await inRange(true)
       .select('SUM(app.amountPaid)', 'total')
       .andWhere('app.paymentStatus = :ps', { ps: PaymentStatus.PAID })
       .getRawOne();

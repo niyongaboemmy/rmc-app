@@ -358,6 +358,8 @@ export const marriageApi = {
       order?: 'ASC' | 'DESC';
       page?: number;
       limit?: number;
+      /** Finance view: leave out applications whose payment was a test. */
+      realPayments?: boolean;
     }): Promise<AdminApplicationsResult> => {
       const { data } = await apiClient.get('/admin/marriage/applications', { params });
       return data.data ?? data;
@@ -425,7 +427,15 @@ export const marriageApi = {
       return data.data ?? data;
     },
 
-    getStats: async (params?: { dateFrom?: string; dateTo?: string }): Promise<AdminStats> => {
+    /**
+     * `revenue` never counts a test payment. `realPayments` makes the counts
+     * follow suit, for the Finance page.
+     */
+    getStats: async (params?: {
+      dateFrom?: string;
+      dateTo?: string;
+      realPayments?: boolean;
+    }): Promise<AdminStats> => {
       const { data } = await apiClient.get('/admin/marriage/stats', { params });
       return data.data ?? data;
     },

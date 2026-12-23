@@ -17,6 +17,7 @@ import { UpdateCampaignDto } from './dto/update-campaign.dto';
 import { PaymentGatewayService } from '../payments/payment-gateway.service';
 import { PaymentStatusResult } from '../payments/payment-gateway.port';
 import { momoNetworkFor } from '../payments/momo-network';
+import { realDonationSql } from '../payments/real-payments';
 import { SmsService } from '../integrations/sms/sms.service';
 import { DonationSmsTemplates } from './donation-sms-templates';
 import { parseDonationMeta } from './donation-meta';
@@ -685,6 +686,9 @@ export class DonationsService {
     qb: SelectQueryBuilder<Donation>,
     filters: DonationFilters,
   ): SelectQueryBuilder<Donation> {
+    // Every admin list, total and export is about money RMC was really paid:
+    // sandbox and other test payments are left out (see real-payments.ts).
+    qb.andWhere(realDonationSql(qb.alias));
     applyDateRange(qb, 'donation.donatedAt', filters);
     if (filters.campaignId) {
       if (filters.campaignId === 'general') {
@@ -816,6 +820,7 @@ export class DonationsService {
       )
       .addSelect(`COUNT(*) FILTER (WHERE donation.status = 'completed')`, 'count')
       .where('donation.currency = :currency', { currency })
+      .andWhere(realDonationSql('donation'))
       .andWhere(`"donation"."donated_at"::date >= :start`, { start: startKey })
       .groupBy(`"donation"."donated_at"::date`)
       .getRawMany<{ date: string; received: string; count: string }>();
@@ -958,6 +963,8 @@ export class DonationsService {
         'received',
       )
       .where('donation.campaignId IS NOT NULL')
+      // The public donate page shows this total too: test money is not "raised".
+      .andWhere(realDonationSql('donation'))
       .groupBy('donation.campaignId')
       .addGroupBy('donation.currency')
       .getRawMany();

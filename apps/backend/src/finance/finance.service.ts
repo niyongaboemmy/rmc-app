@@ -9,6 +9,7 @@ import {
   MarriageApplication,
   PaymentStatus,
 } from '../marriage/entities/marriage-application.entity';
+import { realDonationSql, realMarriagePaymentSql } from '../payments/real-payments';
 import { toXlsxBuffer, formatDateTime } from '../common/utils/xlsx';
 import { isWithinDateRange, resolveDateRange } from '../common/utils/date-range';
 
@@ -106,7 +107,12 @@ export class FinanceService {
   }
 
   private async donationEntries(): Promise<LedgerEntry[]> {
-    const donations = await this.donations.find({ relations: { campaign: true } });
+    // The same donations the page lists: test payments are not part of the ledger.
+    const donations = await this.donations
+      .createQueryBuilder('donation')
+      .leftJoinAndSelect('donation.campaign', 'campaign')
+      .where(realDonationSql('donation'))
+      .getMany();
 
     return donations.map((d) => {
       const meta = parseDonationMeta(d.message);
@@ -127,7 +133,10 @@ export class FinanceService {
   }
 
   private async marriageEntries(): Promise<LedgerEntry[]> {
-    const applications = await this.marriages.find();
+    const applications = await this.marriages
+      .createQueryBuilder('app')
+      .where(realMarriagePaymentSql('app'))
+      .getMany();
 
     return (
       applications

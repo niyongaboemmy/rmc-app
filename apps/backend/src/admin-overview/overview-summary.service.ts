@@ -29,6 +29,7 @@ import { JobApplication } from '../job-applications/entities/job-application.ent
 import { MarriageApplication } from '../marriage/entities/marriage-application.entity';
 import { MemberProfile } from '../members/entities/member-profile.entity';
 import { Mosque } from '../mosques/entities/mosque.entity';
+import { realDonationSql } from '../payments/real-payments';
 import { ScholarshipApplication } from '../scholarship/entities/scholarship-application.entity';
 import { School } from '../schools/entities/school.entity';
 import { Subscriber } from '../subscribers/entities/subscriber.entity';
@@ -484,6 +485,8 @@ export class OverviewSummaryService {
     const inRange = 'd.donated_at >= :start AND d.donated_at < :end';
     const before = 'd.donated_at >= :previousStart AND d.donated_at < :start';
     const paid = `d.status = 'completed'`;
+    // Test payments are not money: the same rule as the Finance page.
+    const real = realDonationSql('d');
     const bucket = bucketSql('d.donated_at', range.bucket);
 
     const [totals, rows] = await Promise.all([
@@ -500,6 +503,7 @@ export class OverviewSummaryService {
         .addSelect(`COUNT(*) FILTER (WHERE d.status = 'failed' AND ${inRange})`, 'failedCount')
         .addSelect(`COALESCE(SUM(d.amount) FILTER (WHERE ${paid}), 0)`, 'total')
         .where('d.currency = :currency', { currency: DONATION_CURRENCY })
+        .andWhere(real)
         .setParameters(this.windowParams(bounds))
         .getRawOne<Record<string, string>>(),
       this.donations
@@ -507,6 +511,7 @@ export class OverviewSummaryService {
         .select(bucket, 'bucket')
         .addSelect('COALESCE(SUM(d.amount), 0)', 'received')
         .where('d.currency = :currency', { currency: DONATION_CURRENCY })
+        .andWhere(real)
         .andWhere(paid)
         .andWhere(inRange, {
           start: bounds.start.toISOString(),
@@ -639,6 +644,7 @@ export class OverviewSummaryService {
         'awaiting',
       )
       .where('d.currency = :currency', { currency: DONATION_CURRENCY })
+      .andWhere(realDonationSql('d'))
       .setParameters({ dayStart })
       .getRawOne<{ received: string; count: string; awaiting: string }>();
     return {

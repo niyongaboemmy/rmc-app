@@ -176,6 +176,8 @@ function FinanceAdmin() {
   const [daily, setDaily] = useState<DailyPoint[]>([]);
 
   // Marriage (finance view) — only loaded when the admin can see marriage data.
+  // Asked for with `realPayments`, so an application paid as a test is left out,
+  // as test donations are by the donations endpoints themselves.
   const [marriageStats, setMarriageStats] = useState<MarriageStats | null>(null);
   const [marrApps, setMarrApps] = useState<MarriageApplication[]>([]);
   const [marrTotal, setMarrTotal] = useState(0);
@@ -291,7 +293,7 @@ function FinanceAdmin() {
   const fetchMarriageStats = useCallback(async () => {
     if (!canViewMarriage) return;
     try {
-      setMarriageStats(await marriageApi.admin.getStats(period));
+      setMarriageStats(await marriageApi.admin.getStats({ ...period, realPayments: true }));
     } catch { /* ignore */ }
   }, [canViewMarriage, period]);
 
@@ -308,6 +310,7 @@ function FinanceAdmin() {
         order: marrOrder,
         page: marrPage,
         limit: 20,
+        realPayments: true,
       });
       setMarrApps(res.items);
       setMarrTotal(res.total);
@@ -339,7 +342,7 @@ function FinanceAdmin() {
         // after the period ended cannot have been paid in it, so that end is
         // safe to send; the start is not (created earlier, paid in the period).
         canViewMarriage
-          ? marriageApi.admin.list({ dateTo: period.dateTo, page: 1, limit: 50 })
+          ? marriageApi.admin.list({ dateTo: period.dateTo, page: 1, limit: 50, realPayments: true })
           : Promise.resolve({ items: [] as MarriageApplication[] }),
       ]);
       if (request !== histRequest.current) return;

@@ -61,6 +61,12 @@ export class MarriageAdminController {
   @ApiQuery({ name: 'order', required: false, enum: ['ASC', 'DESC'] })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiQuery({
+    name: 'realPayments',
+    required: false,
+    type: Boolean,
+    description: 'Finance view: leave out applications whose payment was a test',
+  })
   findAll(
     @Query('status') status?: string,
     @Query('paymentStatus') paymentStatus?: string,
@@ -72,6 +78,7 @@ export class MarriageAdminController {
     @Query('order') order?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('realPayments') realPayments?: string,
   ) {
     return this.service.adminFindAll({
       status,
@@ -84,6 +91,7 @@ export class MarriageAdminController {
       order,
       page: page ? parseInt(page) : 1,
       limit: limit ? parseInt(limit) : 20,
+      realPaymentsOnly: realPayments === 'true',
     });
   }
 
@@ -190,7 +198,21 @@ export class MarriageAdminController {
   @ApiOperation({ summary: 'Get marriage service statistics' })
   @ApiQuery({ name: 'dateFrom', required: false })
   @ApiQuery({ name: 'dateTo', required: false })
-  getStats(@Query('dateFrom') dateFrom?: string, @Query('dateTo') dateTo?: string) {
-    return this.service.adminGetStats({ dateFrom, dateTo });
+  @ApiQuery({
+    name: 'realPayments',
+    required: false,
+    type: Boolean,
+    description: 'Finance view: count only applications whose payment was not a test',
+  })
+  getStats(
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('realPayments') realPayments?: string,
+  ) {
+    return this.service.adminGetStats({
+      dateFrom,
+      dateTo,
+      realPaymentsOnly: realPayments === 'true',
+    });
   }
 }

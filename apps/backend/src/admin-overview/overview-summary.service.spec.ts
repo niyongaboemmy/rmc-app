@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { AdminOverviewService, PENDING_SECTIONS } from './admin-overview.service';
 import { OverviewSummaryService } from './overview-summary.service';
 import { Permission } from '../common/types/permissions.enum';
+import { realDonationSql } from '../payments/real-payments';
 
 /** 22 December 2026, mid-afternoon in Kigali. */
 const NOW = new Date('2026-12-22T13:00:00Z');
@@ -248,6 +249,16 @@ describe('OverviewSummaryService', () => {
       expect(donations.sql.join('\n')).toContain(`d.status = 'completed'`);
     });
 
+    it('leaves test payments out of the money, as the Finance page does', async () => {
+      const donations = fakeRepo();
+      const { service } = build({ donations });
+      await service.summary(SUPERADMIN, WEEK, NOW);
+
+      // Both queries behind the figures: the totals and the per-day series.
+      expect(donations.createQueryBuilder).toHaveBeenCalledTimes(2);
+      expect(donations.sql.filter((sql) => sql === realDonationSql('d'))).toHaveLength(2);
+    });
+
     it('counts only people still subscribed', async () => {
       const subscribers = fakeRepo({ one: { total: '80', received: '4', previous: '9' } });
       const { service } = build({ subscribers });
@@ -282,6 +293,14 @@ describe('OverviewSummaryService', () => {
       expect(live.today).toBe('2026-12-23');
       expect(live.services.jobs).toEqual({ today: 3, latestAt: '2026-12-22T12:40:00.000Z' });
       expect(live.donations).toEqual({ receivedToday: 0, countToday: 0, awaitingPayment: 0 });
+    });
+
+    it("leaves test payments out of today's money", async () => {
+      const donations = fakeRepo();
+      const { service } = build({ donations });
+      await service.live(SUPERADMIN, NOW);
+
+      expect(donations.sql).toContain(realDonationSql('d'));
     });
 
     it('withholds what the caller cannot open', async () => {
