@@ -3415,6 +3415,10 @@
       "payMomo": "Ishyura {amount} ukoresheje Mobile Money",
       "pay": "Ishyura {amount}",
       "payOther": "Ishyura ukoresheje ikarita, banki cyangwa ubundi buryo",
+      "methodCard": "Ikarita cyangwa banki",
+      "methodCardVia": "binyuze kuri IremboPay",
+      "methodCardHint": "Uzarangiriza kwishyura ku rubuga rwizewe rwa IremboPay: ni ho uzandika amakuru y'ikarita yawe cyangwa ugahitamo banki yawe. Nta nimero ya Mobile Money ikenewe.",
+      "payCard": "Ishyura {amount} ukoresheje ikarita cyangwa banki",
       "backToMomo": "Ahubwo ishyura ukoresheje Mobile Money",
       "phoneInvalid": "Andika nimero ya MTN cyangwa Airtel yuzuye, urugero 078 000 0000.",
       "promptNotSent": "Ntitwashoboye kohereza ubusabe bwo kwishyura kuri {phone}. Reba niba nimero ari yo kandi niba amafaranga ufite kuri Mobile Money ahagije kuri {amount}, hanyuma wongere ugerageze."
@@ -3473,7 +3477,27 @@
       "perMonth": " / ukwezi",
       "foot1": "Jazāk Allāhu khayran ku bugwaneza bwawe. Imana ibyemere kandi yongere umugisha wawe.",
       "foot2": "Iyi nyemezabwishyu yemeza impano yakiriwe n'Umuryango w'Abayisilamu bo mu Rwanda, yishyuwe binyuze kuri mugenzi wacu wizewe wo kwishyura.",
-      "generated": "Iyi nyemezabwishyu yakozwe mu buryo bw'ikoranabuhanga kuri rwandamuslim.org."
+      "generated": "Iyi nyemezabwishyu yakozwe mu buryo bw'ikoranabuhanga kuri rwandamuslim.org.",
+      "scanToVerify": "Sikana ugenzure",
+      "verifyHint": "Emeza ko iyi nyemezabwishyu ari iy'ukuri kuri rwandamuslim.org."
+    },
+    "verify": {
+      "brandLink": "Umuryango w'Abayisilamu mu Rwanda",
+      "checking": "Turimo kugenzura iyi nyemezabwishyu…",
+      "validTitle": "Inyemezabwishyu y'ukuri",
+      "validText": "Iyi mpano yakiriwe n'Umuryango w'Abayisilamu bo mu Rwanda.",
+      "receiptNo": "Nomero y'inyemezabwishyu",
+      "amount": "Amafaranga yishyuwe",
+      "date": "Itariki",
+      "status": "Uko bihagaze",
+      "paid": "Byishyuwe",
+      "gifts": "Impano ziri muri ubu bwishyu",
+      "compare": "Gereranya aya makuru n'ari ku nyemezabwishyu wahawe. Niba atandukanye, inyemezabwishyu yarahinduwe.",
+      "notFoundTitle": "Inyemezabwishyu ntiboneka",
+      "notFoundText": "Nta mpano yishyuwe dufite ifite nomero y'inyemezabwishyu {number}. Ongera urebe nomero, cyangwa utwandikire niba ubona ari ikosa.",
+      "errorTitle": "Ntitwashoboye kugenzura iyi nyemezabwishyu",
+      "errorText": "Ibi ntacyo bivuze ku nyemezabwishyu ubwayo. Reba interineti yawe hanyuma wongere ugerageze.",
+      "retry": "Ongera ugerageze"
     },
     "general": {
       "categoryTitle": "Aho bikenewe cyane",

@@ -3415,6 +3415,10 @@
       "payMomo": "Pay {amount} with Mobile Money",
       "pay": "Pay {amount}",
       "payOther": "Pay by card, bank or another way",
+      "methodCard": "Card or bank",
+      "methodCardVia": "via IremboPay",
+      "methodCardHint": "You will complete the payment on IremboPay's secure page: enter your card details or choose your bank there. No Mobile Money number is needed.",
+      "payCard": "Pay {amount} by card or bank",
       "backToMomo": "Pay with Mobile Money instead",
       "phoneInvalid": "Enter a valid MTN or Airtel number, for example 078 000 0000.",
       "promptNotSent": "We could not send the payment request to {phone}. Check the number and that your Mobile Money balance covers {amount}, then try again."
@@ -3473,7 +3477,27 @@
       "perMonth": " / month",
       "foot1": "Jazāk Allāhu khayran for your generosity. May Allah accept it and multiply your barakah.",
       "foot2": "This receipt confirms a donation received by the Rwanda Muslim Community, paid through our secure payment partner.",
-      "generated": "This receipt was generated electronically at rwandamuslim.org."
+      "generated": "This receipt was generated electronically at rwandamuslim.org.",
+      "scanToVerify": "Scan to verify",
+      "verifyHint": "Confirm this receipt is genuine at rwandamuslim.org."
+    },
+    "verify": {
+      "brandLink": "Rwanda Muslim Community",
+      "checking": "Checking this receipt…",
+      "validTitle": "Genuine receipt",
+      "validText": "This donation was received by the Rwanda Muslim Community.",
+      "receiptNo": "Receipt No.",
+      "amount": "Amount paid",
+      "date": "Date",
+      "status": "Status",
+      "paid": "Paid",
+      "gifts": "Gifts in this payment",
+      "compare": "Compare these details with the receipt you were given. If they differ, the receipt has been altered.",
+      "notFoundTitle": "Receipt not found",
+      "notFoundText": "We have no paid donation under receipt number {number}. Check the number, or contact us if you think this is a mistake.",
+      "errorTitle": "We could not check this receipt",
+      "errorText": "This says nothing about the receipt itself. Check your connection and try again.",
+      "retry": "Try again"
     },
     "general": {
       "categoryTitle": "Where most needed",

@@ -30,11 +30,12 @@ jest.mock('@/lib/donationsApi', () => ({
 }));
 
 const getPaymentStatus = jest.fn();
+// What the live gateway reports: a hosted sheet, and prompts to a phone.
+const LIVE_GATEWAY = { supportsWidget: true, supportsMomoPush: true };
+let mockGateway = LIVE_GATEWAY;
 jest.mock('@/lib/paymentSettingsApi', () => ({
   paymentSettingsApi: {
-    // What the live gateway reports: a hosted sheet, and prompts to a phone.
-    getPublicPaymentConfig: () =>
-      Promise.resolve({ supportsWidget: true, supportsMomoPush: true }),
+    getPublicPaymentConfig: () => Promise.resolve(mockGateway),
     getPaymentStatus: (...args: unknown[]) => getPaymentStatus(...args),
   },
 }));
@@ -127,11 +128,27 @@ function setup(items: CartItem[], currency = 'RWF') {
 
 const typePhone = (value: string) =>
   fireEvent.change(screen.getByPlaceholderText('7XXXXXXXX'), { target: { value } });
-/** The main button: a prompt to the number in the field. */
+/** The main button with Mobile Money chosen: a prompt to the number in the field. */
 const momoButton = (amount: string) =>
   screen.findByRole('button', { name: `cart.payMomo(RWF ${amount})` });
-/** The secondary button: IremboPay's sheet, for Airtel, card, bank and the rest. */
-const sheetButton = () => screen.findByRole('button', { name: 'cart.payOther' });
+/** The main button with card chosen: IremboPay's sheet. */
+const cardButton = (amount: string) =>
+  screen.findByRole('button', { name: `cart.payCard(RWF ${amount})` });
+/** The two ways to pay, offered side by side at the top of the payment column. */
+const momoOption = () => screen.findByRole('radio', { name: /methods\.momo\.title/ });
+const cardOption = () => screen.findByRole('radio', { name: /cart\.methodCard/ });
+/** The donor picks "Card or bank" and presses Pay. */
+const payInSheet = async (amount = '200') => {
+  fireEvent.click(await cardOption());
+  const pay = await cardButton(amount);
+  // Inside act, so the request the press starts is answered before this
+  // returns — not in the gap before the caller's next query.
+  await act(async () => {
+    fireEvent.click(pay);
+  });
+};
+/** On the waiting screen the sheet is a fallback, offered as a button of its own. */
+const anotherWayButton = () => screen.findByRole('button', { name: 'cart.payOther' });
 
 let widget: ReturnType<typeof installWidget>;
 
@@ -142,9 +159,104 @@ beforeEach(() => {
   resendCartPrompt.mockReset();
   getPaymentStatus.mockReset();
   getPaymentStatus.mockResolvedValue({ status: 'SUCCESSFUL' });
+  mockGateway = LIVE_GATEWAY;
   widget = installWidget();
 });
 afterEach(() => widget.stop());
+
+// As a pale second button under "Pay with Mobile Money", the card option went
+// unseen: donors took the site for Mobile Money only.
+describe('CartDrawer choice of payment method', () => {
+  it('offers Mobile Money and card side by side, each naming what it accepts', async () => {
+    setup([SCHOLARSHIP]);
+
+    const momo = await momoOption();
+    const card = await cardOption();
+    expect(momo).toBeChecked();
+    expect(card).not.toBeChecked();
+    expect(momo).toHaveAccessibleName(/MTN MoMo.*Airtel Money/);
+    expect(card).toHaveAccessibleName(/Visa.*Mastercard.*Bank transfer/);
+    // A network a prompt already reaches is not repeated under card.
+    expect(card).not.toHaveAccessibleName(/MTN|Airtel/);
+    // One group, so a screen reader announces the pair as a choice.
+    expect(screen.getByRole('group', { name: 'cart.paymentMethod' })).toContainElement(card);
+  });
+
+  it('has one Pay button, which follows the choice', async () => {
+    setup([SCHOLARSHIP]);
+
+    expect(await momoButton('200')).toBeEnabled();
+    expect(screen.getByPlaceholderText('7XXXXXXXX')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^cart\.payCard/ })).not.toBeInTheDocument();
+
+    fireEvent.click(await cardOption());
+
+    expect(await cardButton('200')).toBeEnabled();
+    expect(await cardOption()).toBeChecked();
+    expect(screen.queryByRole('button', { name: /^cart\.payMomo/ })).not.toBeInTheDocument();
+    // Card needs no number, so none is asked for; the donor is told where they pay.
+    expect(screen.queryByPlaceholderText('7XXXXXXXX')).not.toBeInTheDocument();
+    expect(screen.getByText('cart.methodCardHint')).toBeInTheDocument();
+    // The pale second button is gone: the choice above replaces it.
+    expect(screen.queryByRole('button', { name: 'cart.payOther' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the number typed for Mobile Money while the donor looks at card', async () => {
+    setup([SCHOLARSHIP]);
+    await momoOption();
+
+    typePhone('0780313348');
+    fireEvent.click(await cardOption());
+    fireEvent.click(await momoOption());
+
+    // The field shows the number without its leading zero, after the +250.
+    expect(screen.getByPlaceholderText('7XXXXXXXX')).toHaveValue('780313348');
+  });
+
+  // What went wrong with a prompt says nothing about paying by card.
+  it('drops a Mobile Money error once the donor chooses card', async () => {
+    donateCart.mockResolvedValueOnce(invoice(1, { promptSent: false }));
+    setup([SCHOLARSHIP]);
+
+    typePhone('0780313348');
+    fireEvent.click(await momoButton('200'));
+    await screen.findByText('cart.promptNotSent(0780313348, RWF 200)');
+
+    fireEvent.click(await cardOption());
+
+    expect(screen.queryByText(/^cart\.promptNotSent/)).not.toBeInTheDocument();
+    expect(await cardButton('200')).toBeEnabled();
+  });
+
+  it('cannot be changed while a request is on its way', async () => {
+    let answer: (value: ReturnType<typeof invoice>) => void = () => undefined;
+    donateCart.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    setup([SCHOLARSHIP]);
+
+    fireEvent.click(await cardOption());
+    fireEvent.click(await cardButton('200'));
+
+    expect(await momoOption()).toBeDisabled();
+    expect(await cardOption()).toBeDisabled();
+
+    await act(async () => answer(invoice(1)));
+    await waitFor(() => expect(widget.opened).toEqual(['880000000001']));
+  });
+
+  // A gateway with no hosted sheet: there is nothing to choose between.
+  it('offers no choice when a prompt is the only way to pay', async () => {
+    mockGateway = { supportsWidget: false, supportsMomoPush: true };
+    setup([SCHOLARSHIP]);
+
+    expect(await momoButton('200')).toBeEnabled();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('7XXXXXXXX')).toBeInTheDocument();
+  });
+});
 
 describe('CartDrawer checkout with Mobile Money', () => {
   it('prompts the number typed in the drawer and goes straight to the thank-you page', async () => {
@@ -181,6 +293,8 @@ describe('CartDrawer checkout with Mobile Money', () => {
       items: [SCHOLARSHIP],
       reference: 'DON-1',
       invoiceNumber: '880000000001',
+      // A real payment reference: the receipt may carry a QR code that verifies it.
+      verifiable: true,
       methodName: 'methods.momo.title',
       donorPhone: '+250780313348',
     });
@@ -237,7 +351,7 @@ describe('CartDrawer checkout with Mobile Money', () => {
     expect(onSuccess).not.toHaveBeenCalled();
     // Both ways to pay are still there.
     expect(await momoButton('200')).toBeEnabled();
-    expect(await sheetButton()).toBeEnabled();
+    expect(await cardOption()).toBeEnabled();
   });
 
   it('opens the unpaid invoice in the sheet rather than raising a second one', async () => {
@@ -248,7 +362,7 @@ describe('CartDrawer checkout with Mobile Money', () => {
     fireEvent.click(await momoButton('200'));
     await screen.findByText('cart.promptNotSent(0780313348, RWF 200)');
 
-    fireEvent.click(await sheetButton());
+    await payInSheet();
     await widget.payerPays('880000000001');
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
@@ -270,7 +384,7 @@ describe('CartDrawer checkout with Mobile Money', () => {
     fireEvent.click(await momoButton('200'));
     await screen.findByText('Approve on your phone');
 
-    fireEvent.click(await sheetButton());
+    fireEvent.click(await anotherWayButton());
 
     await waitFor(() => expect(widget.opened).toEqual(['880000000001']));
     expect(donateCart).toHaveBeenCalledTimes(1);
@@ -292,7 +406,7 @@ describe('CartDrawer checkout with Mobile Money', () => {
     fireEvent.change(screen.getByPlaceholderText('cart.namePlaceholder'), {
       target: { value: 'Amina Uwase' },
     });
-    fireEvent.click(await sheetButton());
+    await payInSheet();
 
     await waitFor(() => expect(widget.opened).toEqual(['880000000002']));
     expect(donateCart).toHaveBeenLastCalledWith(
@@ -426,6 +540,8 @@ describe('CartDrawer checkout with Mobile Money', () => {
     await waitFor(() => expect(widget.opened).toEqual(['880000000001']));
     expect(donateCart).toHaveBeenCalledWith([expect.objectContaining({ amount: 25 })], 'card');
     expect(screen.queryByRole('button', { name: /^cart\.payMomo/ })).not.toBeInTheDocument();
+    // The sheet is the only way, so there is nothing to choose between.
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
   });
 });
 
@@ -434,7 +550,7 @@ describe('CartDrawer checkout through the payment sheet', () => {
     donateCart.mockResolvedValueOnce(invoice(1));
     const { onSuccess } = setup([SCHOLARSHIP]);
 
-    fireEvent.click(await sheetButton());
+    await payInSheet();
     await widget.payerPays('880000000001');
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
@@ -457,31 +573,54 @@ describe('CartDrawer checkout through the payment sheet', () => {
     donateCart.mockResolvedValueOnce(invoice(1));
     setup([SCHOLARSHIP]);
 
-    fireEvent.click(await sheetButton());
+    await payInSheet();
     await waitFor(() => expect(widget.opened).toEqual(['880000000001']));
-    expect(screen.queryByRole('button', { name: /^cart\.payMomo/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^cart\.pay/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'cart.backToMomo' }));
 
+    // Back on the form, with the choice they just made showing.
     expect(await momoButton('200')).toBeEnabled();
+    expect(await momoOption()).toBeChecked();
+  });
+
+  // The waiting screen has its own button for the sheet. A donor who uses it
+  // and then changes their basket lands back on the form: it should show the
+  // way to pay they last asked for, not the one they gave up on.
+  it('remembers card as the choice after the sheet was opened from the waiting screen', async () => {
+    donateCart.mockResolvedValueOnce(invoice(1, { promptSent: true }));
+    const { setBasket } = setup([SCHOLARSHIP]);
+
+    typePhone('0780313348');
+    fireEvent.click(await momoButton('200'));
+    await screen.findByText('Approve on your phone');
+    fireEvent.click(await anotherWayButton());
+    await waitFor(() => expect(widget.opened).toEqual(['880000000001']));
+
+    setBasket([{ ...SCHOLARSHIP, amount: 5000 }]);
+
+    expect(await cardButton('5,000')).toBeEnabled();
+    expect(await cardOption()).toBeChecked();
   });
 
   it('raises a new invoice for a second gift instead of reusing the paid one', async () => {
     donateCart.mockResolvedValueOnce(invoice(1)).mockResolvedValueOnce(invoice(2));
     const { onSuccess, setBasket } = setup([SCHOLARSHIP]);
 
-    fireEvent.click(await sheetButton());
+    await payInSheet();
     await widget.payerPays('880000000001');
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
 
     // The page empties the cart; the donor gives again without reloading.
     setBasket([]);
     setBasket([ORPHANS]);
+    // A new gift starts from the default, not from the last gift's choice.
+    expect(await momoOption()).toBeChecked();
 
     // The drawer stays mounted between gifts. Holding on to the first invoice
     // reopened it here, IremboPay answered "already paid", and the second gift
     // was announced as received with nothing charged.
-    fireEvent.click(await sheetButton());
+    await payInSheet('500');
     await waitFor(() => expect(widget.opened).toEqual(['880000000001', '880000000002']));
     expect(donateCart).toHaveBeenCalledTimes(2);
     expect(onSuccess).toHaveBeenCalledTimes(1);
@@ -500,13 +639,14 @@ describe('CartDrawer checkout through the payment sheet', () => {
     donateCart.mockResolvedValueOnce(invoice(1)).mockResolvedValueOnce(invoice(2));
     const { setBasket } = setup([SCHOLARSHIP]);
 
-    fireEvent.click(await sheetButton());
+    await payInSheet();
     await waitFor(() => expect(widget.opened).toEqual(['880000000001']));
 
     // Still unpaid, and now the donor wants to give more.
     setBasket([{ ...SCHOLARSHIP, amount: 5000 }]);
 
-    fireEvent.click(await sheetButton());
+    // Card is still their choice; only the invoice is new.
+    fireEvent.click(await cardButton('5,000'));
     await waitFor(() => expect(widget.opened).toEqual(['880000000001', '880000000002']));
     expect(donateCart).toHaveBeenLastCalledWith(
       [expect.objectContaining({ amount: 5000 })],
@@ -525,7 +665,7 @@ describe('CartDrawer checkout through the payment sheet', () => {
     );
     const { onSuccess, setBasket } = setup([SCHOLARSHIP]);
 
-    fireEvent.click(await sheetButton());
+    await payInSheet();
     await widget.payerPays('880000000001');
     await screen.findByText(/Confirming your payment/);
 

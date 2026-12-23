@@ -25,6 +25,12 @@ export interface DonationSummary {
   reference: string;
   /** The payment provider's invoice number, when one was issued. */
   invoiceNumber?: string;
+  /**
+   * True when `reference` is a payment the back office holds, so the public
+   * check can find it. Only then does the receipt carry a QR code: one that
+   * opens "receipt not found" would make a genuine receipt look forged.
+   */
+  verifiable?: boolean;
   dateStr: string;
   items: CartItem[];
   currency: string;
@@ -147,8 +153,14 @@ export function SuccessState({
           thanks: t('receipt.foot1'),
           statement: t('receipt.foot2'),
           generated: t('receipt.generated'),
+          scanToVerify: t('receipt.scanToVerify'),
+          verifyHint: t('receipt.verifyHint'),
         },
         logoPng,
+        // Opens in the language the donor gave in; whoever scans it can switch.
+        verifyUrl: summary.verifiable
+          ? `${window.location.origin}/${locale}/verify/donation/${encodeURIComponent(reference)}`
+          : undefined,
       });
 
       const url = URL.createObjectURL(blob);
