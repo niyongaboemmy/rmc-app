@@ -5,6 +5,8 @@ interface Props {
   width?: number;
   height?: number;
   color?: string;
+  /** The line drawn when the whole series is zero. Set it when the background is not white. */
+  flatColor?: string;
   className?: string;
 }
 
@@ -13,7 +15,7 @@ interface Props {
  * rising, falling or flat. It sits next to the number it belongs to, so it is
  * decoration to a screen reader and carries no label of its own.
  */
-export function Sparkline({ values, width = 96, height = 28, color = CHART.series, className }: Props) {
+export function Sparkline({ values, width = 96, height = 28, color = CHART.series, flatColor = CHART.baseline, className }: Props) {
   const pad = 3;
   const max = Math.max(0, ...values);
   const count = values.length;
@@ -35,7 +37,7 @@ export function Sparkline({ values, width = 96, height = 28, color = CHART.serie
       style={{ direction: 'ltr' }}
     >
       {flat ? (
-        <line x1={pad} x2={width - pad} y1={height - pad} y2={height - pad} stroke={CHART.baseline} strokeWidth={1.5} strokeLinecap="round" />
+        <line x1={pad} x2={width - pad} y1={height - pad} y2={height - pad} stroke={flatColor} strokeWidth={1.5} strokeLinecap="round" />
       ) : (
         <>
           {count > 1 && (

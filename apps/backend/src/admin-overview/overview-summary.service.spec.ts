@@ -385,9 +385,22 @@ describe('OverviewSummaryService', () => {
         { role: 'operator', permissions: [Permission.DONATIONS_VIEW] },
         5,
       );
-      expect(item.title).toBe('Anonymous');
+      // No name at all: the dashboard words it in the reader's own language.
+      expect(item.title).toBe('');
       expect(JSON.stringify(item)).not.toContain('Private Person');
       expect(item.detail).toBe('25,000 RWF');
+    });
+
+    it('lists only donations that were paid, not attempts still waiting or failed', async () => {
+      const donations = fakeRepo({ rows: [] });
+      const { service } = build({ donations });
+      await service.recentActivity(
+        { role: 'operator', permissions: [Permission.DONATIONS_VIEW] },
+        5,
+      );
+      expect(donations.find).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { status: 'completed' } }),
+      );
     });
 
     it('shows nothing from sections the caller cannot open', async () => {

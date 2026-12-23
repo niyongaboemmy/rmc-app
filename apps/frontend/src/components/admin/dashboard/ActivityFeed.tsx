@@ -67,6 +67,10 @@ export function ActivityFeed({ locale, items, limit = 6 }: Props) {
             const section = SECTIONS[item.section];
             const Icon = section.icon;
             const wording = WORDING[item.section]?.[item.outcome] ?? item.outcome;
+            // The server sends no name for a donor who asked not to be named, or gave none.
+            const title =
+              item.title ||
+              (item.section === 'donations' ? t('dashboard.feed.anonymousDonor') : t('dashboard.feed.unnamed'));
             return (
               <li key={`${item.section}:${item.id}`}>
                 <Link
@@ -80,7 +84,7 @@ export function ActivityFeed({ locale, items, limit = 6 }: Props) {
                     {/* Names are mostly Latin script: `dir="auto"` keeps the ellipsis at the
                         end of the text, not at its start, when the page itself is Arabic. */}
                     <span dir="auto" className="block truncate text-[13px] font-medium text-gray-800 rtl:text-right">
-                      {item.title}
+                      {title}
                     </span>
                     <span className="block truncate text-[11.5px] text-gray-400">
                       {t(section.labelKey)}
