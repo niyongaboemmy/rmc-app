@@ -2363,9 +2363,14 @@
       "settings": "Igenamiterere",
       "logout": "Sohoka",
       "group": {
-        "main": "Gucunga",
-        "content": "Ibigomba Gutangazwa",
-        "system": "Sisitemu"
+        "overview": "Incamake",
+        "services": "Ubusabe bwa serivisi",
+        "opportunities": "Amahirwe",
+        "finance": "Imari n'imishinga",
+        "community": "Umuryango mugari",
+        "communication": "Itumanaho",
+        "content": "Ibikubiye ku rubuga",
+        "system": "Abakoresha n'igenamiterere"
       },
       "marriage": "Ubukwe",
       "drive": "Dosiye",
@@ -2461,20 +2466,20 @@
         "down": "Ntirikora"
       },
       "now": {
-        "title": "Uyu munsi, {date}",
         "live": "Bigezweho",
         "paused": "Ntibirimo kuvugururwa",
         "updated": "byavuguruwe {when}",
-        "requests": "Ibisabwa bishya",
         "requestsLatest": "Icya nyuma cyaje {when}",
         "requestsNone": "Nta na kimwe kiraza",
-        "donations": "Inkunga yakiriwe",
         "donationsCount": "{count, plural, =0 {Nta nkunga iraza} other {Inkunga #}}",
         "donationsAwaiting": "{count, plural, =0 {Nta nkunga iraza} other {Inkunga #}}, {awaiting} zitegereje kwishyurwa",
-        "messages": "Ubutumwa bushya",
-        "messagesUnread": "{count, plural, =0 {Ubutumwa bwose bwasomwe} other {# butarasomwa}}",
-        "signedIn": "Abinjiye muri sisitemu",
-        "joined": "{count, plural, =0 {Nta konti nshya} other {Konti nshya #}}"
+        "messagesUnread": "{count, plural, =0 {Ubutumwa bwose bwasomwe} other {# butarasomwa}}"
+      },
+      "band": {
+        "compared": "Ugereranije na {previous}",
+        "today": "{count} uyu munsi",
+        "moneyToday": "{amount} uyu munsi",
+        "waiting": "{count, plural, =0 {Nta gitegereje itsinda ryanyu} other {# bitegereje itsinda ryanyu}}"
       },
       "feed": {
         "title": "Ibikorwa bya vuba",
@@ -2495,7 +2500,9 @@
           "completed": "Byarangiye",
           "published": "Cyatangajwe",
           "awaitingAnswer": "Gitegereje igisubizo"
-        }
+        },
+        "anonymousDonor": "Utanze utamenyekana",
+        "unnamed": "Nta zina ryatanzwe"
       },
       "delta": {
         "vsPrevious": "ugereranije n'igihe cyabanje",
@@ -2572,8 +2579,6 @@
         "noneAdded": "Nta cyongeweho"
       },
       "period": {
-        "title": "Mu gihe cyatoranijwe",
-        "subtitle": "Hitamo amatariki yo kureba",
         "compared": "{range}, ugereranije na {previous}",
         "error": "Iyi mibare ntiyashoboye kuboneka.",
         "retry": "Ongera ugerageze"

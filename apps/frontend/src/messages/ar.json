@@ -2363,9 +2363,14 @@
       "settings": "الإعدادات",
       "logout": "تسجيل الخروج",
       "group": {
-        "main": "الإدارة",
-        "content": "المحتوى",
-        "system": "النظام"
+        "overview": "نظرة عامة",
+        "services": "طلبات الخدمات",
+        "opportunities": "الفرص",
+        "finance": "المالية والمشاريع",
+        "community": "المجتمع",
+        "communication": "التواصل",
+        "content": "محتوى الموقع",
+        "system": "المستخدمون والإعدادات"
       },
       "marriage": "الزواج",
       "drive": "مساحة التخزين",
@@ -2461,20 +2466,20 @@
         "down": "متوقف"
       },
       "now": {
-        "title": "اليوم، {date}",
         "live": "مباشر",
         "paused": "التحديث متوقف",
         "updated": "آخر تحديث {when}",
-        "requests": "طلبات جديدة",
         "requestsLatest": "آخر طلب وصل {when}",
         "requestsNone": "لم يصل أي طلب بعد",
-        "donations": "التبرعات المستلمة",
         "donationsCount": "{count, plural, =0 {لا تبرعات بعد} one {تبرع واحد} two {تبرعان} few {{count} تبرعات} many {{count} تبرعًا} other {{count} تبرع}}",
         "donationsAwaiting": "{count, plural, =0 {لا تبرعات بعد} one {تبرع واحد} two {تبرعان} few {{count} تبرعات} many {{count} تبرعًا} other {{count} تبرع}}، {awaiting} بانتظار الدفع",
-        "messages": "رسائل جديدة",
-        "messagesUnread": "{count, plural, =0 {كل الرسائل مقروءة} other {{count} غير مقروءة في البريد}}",
-        "signedIn": "سجّلوا الدخول",
-        "joined": "{count, plural, =0 {لا حسابات جديدة} one {حساب جديد واحد} two {حسابان جديدان} few {{count} حسابات جديدة} many {{count} حسابًا جديدًا} other {{count} حساب جديد}}"
+        "messagesUnread": "{count, plural, =0 {كل الرسائل مقروءة} other {{count} غير مقروءة في البريد}}"
+      },
+      "band": {
+        "compared": "مقارنة بـ {previous}",
+        "today": "{count} اليوم",
+        "moneyToday": "{amount} اليوم",
+        "waiting": "{count, plural, =0 {لا شيء بانتظار فريقكم} other {{count} بانتظار فريقكم}}"
       },
       "feed": {
         "title": "أحدث النشاطات",
@@ -2495,7 +2500,9 @@
           "completed": "مكتمل",
           "published": "منشور",
           "awaitingAnswer": "بانتظار الإجابة"
-        }
+        },
+        "anonymousDonor": "متبرّع مجهول",
+        "unnamed": "بدون اسم"
       },
       "delta": {
         "vsPrevious": "مقارنة بالفترة السابقة",
@@ -2572,8 +2579,6 @@
         "noneAdded": "لم يُضف شيء"
       },
       "period": {
-        "title": "خلال الفترة",
-        "subtitle": "اختر التواريخ المراد عرضها",
         "compared": "{range}، مقارنة بـ {previous}",
         "error": "تعذّر تحميل هذه الأرقام.",
         "retry": "أعد المحاولة"

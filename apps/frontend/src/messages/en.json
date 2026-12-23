@@ -2363,9 +2363,14 @@
       "settings": "Settings",
       "logout": "Sign Out",
       "group": {
-        "main": "Management",
-        "content": "Content",
-        "system": "System"
+        "overview": "Overview",
+        "services": "Service requests",
+        "opportunities": "Opportunities",
+        "finance": "Finance and projects",
+        "community": "Community",
+        "communication": "Communication",
+        "content": "Website content",
+        "system": "Users and settings"
       },
       "marriage": "Marriage",
       "drive": "Drive",
@@ -2461,20 +2466,20 @@
         "down": "Down"
       },
       "now": {
-        "title": "Today, {date}",
         "live": "Live",
         "paused": "Not updating",
         "updated": "updated {when}",
-        "requests": "New requests",
         "requestsLatest": "Latest came in {when}",
         "requestsNone": "None received yet",
-        "donations": "Donations received",
         "donationsCount": "{count, plural, =0 {No donations yet} one {# donation} other {# donations}}",
         "donationsAwaiting": "{count, plural, =0 {No donations yet} one {# donation} other {# donations}}, {awaiting} awaiting payment",
-        "messages": "New messages",
-        "messagesUnread": "{count, plural, =0 {The inbox is all read} other {# unread in the inbox}}",
-        "signedIn": "People signed in",
-        "joined": "{count, plural, =0 {No new accounts} one {# new account} other {# new accounts}}"
+        "messagesUnread": "{count, plural, =0 {The inbox is all read} other {# unread in the inbox}}"
+      },
+      "band": {
+        "compared": "Compared with {previous}",
+        "today": "{count} today",
+        "moneyToday": "{amount} today",
+        "waiting": "{count, plural, =0 {Nothing is waiting on your team} other {# waiting on your team}}"
       },
       "feed": {
         "title": "Latest activity",
@@ -2495,7 +2500,9 @@
           "completed": "Completed",
           "published": "Published",
           "awaitingAnswer": "Awaiting an answer"
-        }
+        },
+        "anonymousDonor": "Anonymous donor",
+        "unnamed": "No name given"
       },
       "delta": {
         "vsPrevious": "vs previous period",
@@ -2572,8 +2579,6 @@
         "noneAdded": "None added"
       },
       "period": {
-        "title": "Over the period",
-        "subtitle": "Choose the dates to report on",
         "compared": "{range}, compared with {previous}",
         "error": "These figures could not be loaded.",
         "retry": "Try again"

@@ -20,7 +20,7 @@ import { Permission } from '../common/types/permissions.enum';
 import { PLATFORM_TIME_ZONE, startOfDay, today } from '../common/utils/date-range';
 import { ContactMessage } from '../contact-messages/entities/contact-message.entity';
 import { DawahQuestion } from '../dawah/entities/dawah-question.entity';
-import { Donation } from '../donations/entities/donation.entity';
+import { Donation, DonationStatus } from '../donations/entities/donation.entity';
 import { FuneralRequest } from '../funeral/entities/funeral-request.entity';
 import { FuneralService } from '../funeral/funeral.service';
 import { GoodConductRequest } from '../good-conduct/entities/good-conduct-request.entity';
@@ -798,25 +798,28 @@ export class OverviewSummaryService {
     }
   }
 
+  /**
+   * Donations that were actually paid. An attempt that is still waiting for the
+   * donor's phone, or that failed, is not an arrival: on a quiet day a handful of
+   * abandoned attempts would push every real event out of the feed. Those are
+   * counted on the dashboard ("awaiting payment") and listed on the Finance page.
+   */
   private async latestDonations(take: number): Promise<ActivityItem[]> {
-    const outcome: Record<string, OutcomeKey> = {
-      completed: 'approved',
-      pending: 'awaiting',
-      failed: 'rejected',
-    };
     const rows = await this.donations.find({
       select: ['id', 'donorName', 'isAnonymous', 'amount', 'currency', 'status', 'donatedAt'],
+      where: { status: DonationStatus.COMPLETED },
       order: { donatedAt: 'DESC' },
       take,
     });
     return rows.map((r) => ({
       section: 'donations' as const,
       id: r.id,
-      // An anonymous donor is hidden on the Finance page; the feed keeps that promise.
-      title: r.isAnonymous ? 'Anonymous' : r.donorName?.trim() || 'Unknown',
+      // An anonymous donor is hidden on the Finance page; the feed keeps that
+      // promise. Empty also when no name was given — the page words both cases.
+      title: r.isAnonymous ? '' : (r.donorName?.trim() ?? ''),
       detail: `${Number(r.amount).toLocaleString('en-US')} ${r.currency}`,
       status: r.status,
-      outcome: outcome[r.status] ?? 'other',
+      outcome: 'approved' as const,
       at: iso(r.donatedAt) ?? new Date(0).toISOString(),
     }));
   }
